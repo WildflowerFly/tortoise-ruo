@@ -19,6 +19,8 @@ M1、M2 是阶段交付，不替代 PRD §2.1 的完整 P0 首版验收。早期
 
 ## 2. M0：工程基础
 
+构建、测试及未满足的验收条件见 [M0 验收记录](./m0-verification.md)。
+
 | 完成 | ID | 优先级 | 依赖 | 开发内容 | 验收标准 |
 |---|---|---|---|---|---|
 | [ ] | `BASE-01` | P0 | — | 初始化 Tauri 2 + React 19 + TypeScript + Vite + Rust 工程，接入 Tailwind、shadcn/ui、Zustand、Monaco、Lucide 和 CI 构建矩阵 | Windows、macOS、Linux 启动桌面壳；锁定依赖，CI 可运行类型检查、前端测试和 Rust fmt/clippy/test；Monaco worker 本地加载 |
