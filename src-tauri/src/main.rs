@@ -11,8 +11,22 @@ fn shell_ready() -> Result<(), String> {
 
 #[cfg(feature = "desktop")]
 fn main() {
+    use git_jun::commands;
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![shell_ready])
+        .setup(|app| {
+            commands::setup(app.handle());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            shell_ready,
+            commands::check_git_installation,
+            commands::open_repository,
+            commands::close_repository,
+            commands::get_repository_status,
+            commands::start_repository_probe,
+            commands::get_task,
+            commands::cancel_task,
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start GitJun");
 }

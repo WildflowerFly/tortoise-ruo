@@ -3,5 +3,10 @@
   "identifier": "main",
   "description": "Local main window; no generic filesystem or process access.",
   "windows": ["main"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+  "permissions": [
+    "core:event:allow-listen", "core:event:allow-unlisten",
+    "allow-shell-ready", "allow-check-git-installation", "allow-open-repository",
+    "allow-close-repository", "allow-get-repository-status", "allow-start-repository-probe",
+    "allow-get-task", "allow-cancel-task"
+  ]
 }

@@ -124,6 +124,14 @@ impl GitRunner {
         Ok(Some(result.checked()?.stdout))
     }
 
+    pub(crate) async fn has_unmerged(&self, cwd: &Path) -> Result<bool, GitError> {
+        let result = self
+            .read(cwd, ["ls-files", "--unmerged", "-z"])
+            .await?
+            .checked()?;
+        Ok(!result.stdout.is_empty())
+    }
+
     pub async fn index_entries(&self, cwd: &Path, path: &Path) -> Result<GitOutput, GitError> {
         if path.as_os_str().is_empty()
             || !path
@@ -267,6 +275,8 @@ async fn execute(
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

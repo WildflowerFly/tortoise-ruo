@@ -1,0 +1,73 @@
+// Generated from src-tauri/src/domain/dto.rs. Do not edit by hand.
+
+export type RepoId = string;
+
+export type TaskId = string;
+
+export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
+
+export type AppError = { code: ErrorCode, messageKey: string, details: string | null, retryable: boolean, repoId: RepoId | null, taskId: TaskId | null, };
+
+export type GitInstallation = { version: string, minimumVersion: string, };
+
+export type OpenRepository = { path: string, trusted: boolean, };
+
+export type HeadState = { "kind": "unborn", reference: string, } | { "kind": "branch", reference: string, oid: string, } | { "kind": "detached", oid: string, };
+
+export type OperationKind = "idle" | "merge" | "rebase" | "revert" | "unsupported";
+
+export type OperationPhase = "inProgress" | "conflicts" | "readyToContinue";
+
+export type OperationState = { kind: OperationKind, phase: OperationPhase | null, };
+
+export type RepoSnapshot = { repoId: RepoId, displayPath: string, worktree: string, gitDir: string, commonDir: string, generation: number, head: HeadState, operation: OperationState, remotes: Array<RemoteSummary> | null, };
+
+export type RemoteSummary = { name: string, fetchUrl: string | null, pushUrl: string | null, default: boolean, lastContactAt: string | null, connection: RemoteConnection, };
+
+export type RemoteConnection = "unknown" | "reachable" | "unreachable" | "authenticationRequired";
+
+export type FileEntry = { fileId: string, displayPath: string, oldPath: string | null, indexStatus: string, worktreeStatus: string, source: DiffSource, category: FileCategory, additions: number | null, deletions: number | null, };
+
+export type FileCategory = "text" | "binary" | "submodule" | "symlink" | "tooLarge" | "unsupported";
+
+export type ComparisonMode = "mergeBase" | "snapshots";
+
+export type DiffSource = { "kind": "worktree" } | { "kind": "staged" } | { "kind": "commits", base: string, compare: string, } | { "kind": "branches", base: string, compare: string, mode: ComparisonMode, } | { "kind": "preview", planId: string, };
+
+export type DiffRequest = { repoId: RepoId, fileId: string, source: DiffSource, snapshotId: string, };
+
+export type DiffEndpoint = { label: string, oid: string | null, content: string | null, };
+
+export type DiffHunk = { hunkId: string, oldStart: number, oldCount: number, newStart: number, newCount: number, };
+
+export type DiffResult = { request: DiffRequest, old: DiffEndpoint, new: DiffEndpoint, category: FileCategory, summary: string | null, language: string | null, hunks: Array<DiffHunk>, additions: number | null, deletions: number | null, };
+
+export type RefTip = { reference: string, oid: string | null, };
+
+export type RemoteBranch = { remote: string, source: RefTip, tracking: RefTip | null, online: boolean, observedAt: string, };
+
+export type IntegrationStrategy = "merge" | "rebase" | "fastForwardOnly" | "noFastForward";
+
+export type SyncIntent = { "kind": "fetch" } | { "kind": "pull", strategy: IntegrationStrategy, } | { "kind": "push", expectedRemoteOid: string | null, force: boolean, };
+
+export type SyncPlan = { repoId: RepoId, planId: string, remote: string, source: RefTip, target: RefTip, intent: SyncIntent, generation: number, expiresAt: string, worktreeClean: boolean, ahead: number | null, behind: number | null, };
+
+export type MergePreview = { repoId: RepoId, planId: string, source: RefTip, target: RefTip, generation: number, expiresAt: string, worktreeClean: boolean, strategy: IntegrationStrategy, mergeBases: Array<string>, changedFiles: number | null, additions: number | null, deletions: number | null, conflictPaths: Array<string>, limitation: string | null, };
+
+export type ConflictSide = { oid: string, mode: string, label: string, };
+
+export type ConflictFile = { repoId: RepoId, fileId: string, displayPath: string, category: string, conflictVersion: string, base: ConflictSide | null, ours: ConflictSide | null, theirs: ConflictSide | null, };
+
+export type ConflictResolution = { "kind": "text", text: string, } | { "kind": "ours" } | { "kind": "theirs" } | { "kind": "delete" };
+
+export type ConflictDraft = { repoId: RepoId, fileId: string, conflictVersion: string, resolution: ConflictResolution, confirmedBlocks: Array<string>, };
+
+export type TaskKey = { taskId: TaskId, repoId: RepoId, };
+
+export type TaskPhase = "queued" | "preparing" | "writing" | "succeeded" | "failed" | "cancelled" | "conflict" | "partial" | "unknownResult";
+
+export type TaskProgress = { taskId: TaskId, repoId: RepoId, seq: number, phase: TaskPhase, cancellable: boolean, progress: number | null, messageKey: string, error: AppError | null, };
+
+export type RepoDomain = "status" | "changes" | "history" | "refs" | "remotes" | "conflicts";
+
+export type RepoInvalidated = { repoId: RepoId, generation: number, domains: Array<RepoDomain>, };

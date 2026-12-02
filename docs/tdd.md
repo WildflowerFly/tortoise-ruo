@@ -61,6 +61,10 @@ Git CLI / 文件系统 / 系统凭据管理器与 SSH agent
 | 比较与整合 | `compare_branches`、`get_merge_preview`、`execute_merge`、`get_conflict_files`、`get_conflict_details`、`resolve_conflict`、`mark_conflict_resolved`、`continue_operation`、`abort_operation` |
 | 任务 | `get_task`、`cancel_task` |
 
+M0 已接入 `check_git_installation`、`open_repository`、`close_repository`、`get_repository_status`、`start_repository_probe`、`get_task` 与 `cancel_task`，其余命令是后续接口基线。`open_repository` 首次请求尚无 `repoId`，必须明确确认信任并返回注册后的 ID。探测通过 `task-progress` 通知，遗漏可用原 `repoId + taskId` 查询；桌面事件桥积压时发 `task-resync`。运行期保留最多 512 条记录，满时优先移除最旧终态，不跨进程恢复。M0 只运行无外部 helper 的探测，不将写入调度器开放给前端。`RepoSnapshot.remotes: null` 表示尚未读取，不能作为“没有 Remote”的结论。
+
+TypeScript DTO 由 Rust 导出，使用 `cargo run --manifest-path src-tauri/Cargo.toml --no-default-features --example export_ipc > src/lib/ipc/dto.ts` 更新，测试检查生成内容与提交版本一致。
+
 `execute_merge` 是 PRD 中 `merge_branch` 的统一入口；`continue_operation` / `abort_operation` 按可核验的 `OperationState` 分流为 Merge、Rebase 或 Revert 的 Git 命令。`push_branch` 以显式 `mode` 区分普通与强推，后端独立检查高级设置和二次确认凭据。
 
 - 统一结果结构：`Result<T, AppError>`，异常包含 `code`、`messageKey`、`details`、`retryable`、`repoId`（适用时）和 `taskId`（适用时）。分类包括 Git 缺失、仓库无效、工作区有改动、快照过期、冲突、认证、网络、非快进、钩子失败、Git 锁和超时。优先依据退出码、机器可读输出与实际仓库状态，无法稳定分类时保留脱敏诊断并返回通用错误。
