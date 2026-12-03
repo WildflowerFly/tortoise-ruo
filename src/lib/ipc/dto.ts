@@ -4,7 +4,7 @@ export type RepoId = string;
 
 export type TaskId = string;
 
-export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "directoryNotEmpty" | "branchNameInvalid" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
+export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "directoryNotEmpty" | "branchNameInvalid" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "commitIdentityMissing" | "commitMessageInvalid" | "nothingStaged" | "commitUnconfirmed" | "unknownResult" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
 
 export type AppError = { code: ErrorCode, messageKey: string, details: string | null, retryable: boolean, repoId: RepoId | null, taskId: TaskId | null, };
 
@@ -47,6 +47,10 @@ export type ComparisonMode = "mergeBase" | "snapshots";
 export type DiffSource = { "kind": "worktree" } | { "kind": "staged" } | { "kind": "commits", base: string, compare: string, } | { "kind": "branches", base: string, compare: string, mode: ComparisonMode, } | { "kind": "preview", planId: string, };
 
 export type DiffRequest = { repoId: RepoId, fileId: string, source: DiffSource, snapshotId: string, };
+
+export type CommitChanges = { repoId: RepoId, generation: number, summary: string, body: string, confirmed: boolean, };
+
+export type CommitResult = { oid: string, };
 
 export type HunkChange = { request: DiffRequest, hunkIds: Array<string>, };
 

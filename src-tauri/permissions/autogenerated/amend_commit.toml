@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-amend-commit"
+description = "Enables the amend_commit command without any pre-configured scope."
+commands.allow = ["amend_commit"]
+
+[[permission]]
+identifier = "deny-amend-commit"
+description = "Denies the amend_commit command without any pre-configured scope."
+commands.deny = ["amend_commit"]

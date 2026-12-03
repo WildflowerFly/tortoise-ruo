@@ -5,6 +5,7 @@ import { EditorWorker, loadMonaco } from '@/components/editor/monaco';
 import { useRepositories } from './repositories';
 import { LocalStatusPanel, useLocalStatus } from './local-status';
 import { DiffPanel } from './diff-panel';
+import { CommitPanel, type CommitDraft } from './commit-panel';
 import type { FileEntry, RepoId } from '@/lib/ipc/dto';
 
 const pages = [
@@ -49,6 +50,7 @@ function Divider({ name, controls, value, min, max, reset, change }: {
 export function App() {
   const [page, setPage] = useState<Page>('仓库');
   const [detail, setDetail] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, CommitDraft>>({});
   const [fileSelection, setFileSelection] = useState<{ repoId: RepoId; fileId: string }>();
   const [sizes, setSizes] = useState<Sizes>(() => widths('仓库'));
   const [width, setWidth] = useState(window.innerWidth);
@@ -199,7 +201,11 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} select={showFile} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
+          </form>}</> : page === '文件变更' && repos.repo ? <><LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} select={showFile} />
+            <CommitPanel key={repos.repo.repoId} status={localStatus.snapshot} stale={localStatus.error} draft={drafts[repos.repo.repoId] ?? { summary: '', body: '' }} save={(draft, onlyIf) => {
+              const id = repos.repo?.repoId;
+              if (id) setDrafts(current => onlyIf && current[id] !== onlyIf ? current : { ...current, [id]: draft });
+            }} refresh={localStatus.refresh} /></> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
             {repos.repo && <><p className="repository-path" title={repos.repo.displayPath}>{repos.repo.displayPath}</p>
               {head?.kind === 'unborn' && <p>空仓库，尚无提交</p>}
               {repos.repo.gitDir !== repos.repo.commonDir && <p>关联工作树</p>}

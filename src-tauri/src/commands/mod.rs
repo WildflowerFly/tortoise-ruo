@@ -5,11 +5,12 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, ChangeFiles, DiffRequest, DiffResult, ErrorCode, GitInstallation, GitSettings,
-        HunkChange, LocalStatus, OpenRepository, RecentRepository, RepoDomain, RepoId,
-        RepoSnapshot, TaskKey, TaskProgress,
+        AppError, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, ErrorCode,
+        GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository,
+        RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
     },
     infra::{
+        commit::commit_changes as write_commit,
         diff::local_diff,
         file_actions::{change_files, locate_file},
         git::{GitRunner, MIN_GIT},
@@ -290,6 +291,73 @@ pub async fn change_local_hunks(
     change: HunkChange,
 ) -> Result<(), AppError> {
     local_write(app, state.inner().clone(), LocalWrite::Hunks(change)).await
+}
+
+#[tauri::command]
+pub async fn commit_changes(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: CommitChanges,
+) -> Result<CommitResult, AppError> {
+    commit_operation(app, state.inner().clone(), request, false).await
+}
+
+#[tauri::command]
+pub async fn amend_commit(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: CommitChanges,
+) -> Result<CommitResult, AppError> {
+    commit_operation(app, state.inner().clone(), request, true).await
+}
+
+async fn commit_operation(
+    app: AppHandle,
+    state: DesktopState,
+    request: CommitChanges,
+    amend: bool,
+) -> Result<CommitResult, AppError> {
+    let repo = state.repos.get(&request.repo_id)?;
+    let key = state.operations.enqueue(&repo)?;
+    tauri::async_runtime::spawn(async move {
+        let mut value = None;
+        state
+            .operations
+            .run_write(&key, &repo, WriteScope::SharedRefs, || async {
+                let result = async {
+                    let git = configured_git(&state.preferences).await?;
+                    write_commit(&git, &state.repos, &repo, &request, amend).await
+                }
+                .await;
+                if let Ok(event) = state.repos.invalidate(
+                    &repo.id,
+                    vec![RepoDomain::Status, RepoDomain::History, RepoDomain::Refs],
+                ) {
+                    let _ = app.emit_to("main", "repo-invalidated", event);
+                }
+                match result {
+                    Ok(commit) => {
+                        value = Some(commit);
+                        Outcome::Success
+                    }
+                    Err(error) if error.code == ErrorCode::UnknownResult => Outcome::Unknown(error),
+                    Err(error) => Outcome::Failure(error),
+                }
+            })
+            .await;
+        value.ok_or_else(|| {
+            state
+                .operations
+                .get(&key)
+                .ok()
+                .and_then(|progress| progress.error)
+                .unwrap_or_else(|| {
+                    AppError::new(ErrorCode::UnknownResult, "commit.unknownResult", false)
+                })
+        })
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::UnknownResult, "commit.unknownResult", false))?
 }
 
 enum LocalWrite {

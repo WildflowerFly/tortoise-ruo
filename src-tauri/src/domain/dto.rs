@@ -31,6 +31,11 @@ pub enum ErrorCode {
     Network,
     NonFastForward,
     HookFailed,
+    CommitIdentityMissing,
+    CommitMessageInvalid,
+    NothingStaged,
+    CommitUnconfirmed,
+    UnknownResult,
     GitLocked,
     TaskNotFound,
     CancellationUnsafe,
@@ -296,6 +301,22 @@ pub struct DiffRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct CommitChanges {
+    pub repo_id: RepoId,
+    pub generation: u32,
+    pub summary: String,
+    pub body: String,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitResult {
+    pub oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct HunkChange {
     pub request: DiffRequest,
     pub hunk_ids: Vec<String>,
@@ -544,6 +565,8 @@ pub fn typescript_contract() -> String {
         ComparisonMode,
         DiffSource,
         DiffRequest,
+        CommitChanges,
+        CommitResult,
         HunkChange,
         DiffEndpoint,
         DiffHunk,

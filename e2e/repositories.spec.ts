@@ -14,7 +14,7 @@ test('repository form confirms trust, keeps the active repository on failed swit
     Object.assign(window, {
       mockExternalCommit: () => { committed = true; },
       isTauri: true,
-      __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { path?: string; trusted?: boolean; action?: string; confirmed?: boolean; fileIds?: string[]; source?: { kind: string } } }) => {
+      __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { path?: string; trusted?: boolean; action?: string; confirmed?: boolean; fileIds?: string[]; summary?: string; body?: string; source?: { kind: string } } }) => {
         switch (command) {
           case 'get_settings': return { gitPath: null, initialBranch: 'main' };
           case 'check_git_installation': return { version: '2.43.0', minimumVersion: '2.43.0' };
@@ -32,6 +32,11 @@ test('repository form confirms trust, keeps the active repository on failed swit
             const context = Array.from({ length: 48 }, (_, n) => `common ${n}`).join('\n');
             return { request: { ...args.request, snapshotId: 's1' }, old: { label: '暂存区', content: `${context}\nold` },
               new: { label: '工作区', content: `${context}\nnew` }, category: 'text', summary: '工作区：末尾无换行', language: 'plaintext', hunks: [{ hunkId: 'h1', oldStart: 49, oldCount: 1, newStart: 49, newCount: 1 }] };
+          }
+          case 'commit_changes': throw { code: 'commitIdentityMissing' };
+          case 'amend_commit': {
+            if (!args?.request?.confirmed || args.request.summary !== '修订摘要' || args.request.body !== '第一行\n第二行') throw new Error('Invalid amend');
+            return { oid: 'b'.repeat(40) };
           }
           case 'change_local_hunks': throw { code: 'snapshotExpired' };
           case 'change_local_files': {
@@ -94,6 +99,16 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.getByRole('button', { name: '暂存所选块' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '已经过期' })).toBeVisible();
   await expect(page.getByRole('button', { name: '暂存所选块' })).toBeDisabled();
+  const summary = page.getByLabel('提交摘要');
+  const body = page.getByLabel('提交正文');
+  await expect(page.getByRole('button', { name: '提交暂存变更' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '修订上次提交' })).toBeDisabled();
+  await summary.fill('修订摘要');
+  await body.fill('第一行\n第二行');
+  await page.getByRole('button', { name: '提交暂存变更' }).click();
+  await expect(page.getByText(/Git 提交身份未设置/)).toBeVisible();
+  await expect(summary).toHaveValue('修订摘要');
+  await expect(body).toHaveValue('第一行\n第二行');
   const discard = page.getByRole('button', { name: '丢弃 example.txt' });
   await discard.click();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
@@ -106,6 +121,13 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.evaluate(() => Reflect.get(window, 'mockExternalCommit')());
   await page.getByRole('button', { name: '刷新', exact: true }).click();
   await expect(page.getByText('没有变更', { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '提交暂存变更' })).toBeDisabled();
+  await page.getByRole('button', { name: '修订上次提交' }).click();
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await dialog.getByRole('button', { name: '确认修订' }).click();
+  await expect(page.getByText('b'.repeat(40))).toBeVisible();
+  await expect(summary).toBeEmpty();
+  await expect(body).toBeEmpty();
   await page.getByRole('button', { name: '仓库', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'updated', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '关闭仓库' }).click();
