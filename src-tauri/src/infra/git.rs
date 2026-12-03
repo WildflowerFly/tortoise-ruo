@@ -83,6 +83,62 @@ impl GitRunner {
         &self.version
     }
 
+    pub async fn validate_branch(&self, cwd: &Path, branch: &str) -> Result<bool, GitError> {
+        if branch.is_empty() || branch.starts_with('-') || branch == "HEAD" {
+            return Ok(false);
+        }
+        let reference = format!("refs/heads/{branch}");
+        let output = self
+            .read(cwd, ["check-ref-format", reference.as_str()])
+            .await?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            other => Err(GitError::Failed(other)),
+        }
+    }
+
+    pub async fn initialize(
+        &self,
+        cwd: &Path,
+        branch: &str,
+    ) -> Result<(), crate::domain::dto::AppError> {
+        use crate::domain::dto::{AppError, ErrorCode};
+        if !self.validate_branch(cwd, branch).await? {
+            return Err(AppError::new(
+                ErrorCode::BranchNameInvalid,
+                "repo.branchNameInvalid",
+                false,
+            ));
+        }
+        let invalid_dir = || AppError::new(ErrorCode::RepositoryInvalid, "repo.invalid", false);
+        if cwd
+            .read_dir()
+            .map_err(|_| invalid_dir())?
+            .next()
+            .transpose()
+            .map_err(|_| invalid_dir())?
+            .is_some()
+            || self
+                .read(cwd, ["rev-parse", "--git-dir"])
+                .await?
+                .status
+                .success()
+        {
+            return Err(AppError::new(
+                ErrorCode::DirectoryNotEmpty,
+                "repo.directoryNotEmpty",
+                false,
+            ));
+        }
+        // An explicitly empty template disables configured templates (including hooks).
+        let branch = format!("--initial-branch={branch}");
+        self.read(cwd, ["init", "--template=", &branch])
+            .await?
+            .checked()?;
+        Ok(())
+    }
+
     pub async fn repo_path(&self, cwd: &Path, kind: RepoPath) -> Result<PathBuf, GitError> {
         let flag = match kind {
             RepoPath::Worktree => "--show-toplevel",

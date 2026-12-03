@@ -18,6 +18,8 @@ pub enum ErrorCode {
     GitFailed,
     RepositoryInvalid,
     TrustRequired,
+    DirectoryNotEmpty,
+    BranchNameInvalid,
     RepositoryClosed,
     PathUnsupported,
     OutputLimit,
@@ -104,6 +106,29 @@ pub struct GitInstallation {
 pub struct OpenRepository {
     pub path: String,
     pub trusted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GitSettings {
+    pub git_path: Option<String>,
+    pub initial_branch: String,
+}
+
+impl Default for GitSettings {
+    fn default() -> Self {
+        Self {
+            git_path: None,
+            initial_branch: "main".to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentRepository {
+    pub path: String,
+    pub last_opened_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -459,6 +484,8 @@ pub fn typescript_contract() -> String {
         AppError,
         GitInstallation,
         OpenRepository,
+        GitSettings,
+        RecentRepository,
         HeadState,
         OperationKind,
         OperationPhase,

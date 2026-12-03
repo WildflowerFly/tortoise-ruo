@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ArrowLeft, FolderGit2, GitBranch, GitCompareArrows, History, List, RefreshCw, Server, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EditorWorker, loadMonaco } from '@/components/editor/monaco';
+import { useRepositories } from './repositories';
 
 const pages = [
   ['仓库', FolderGit2], ['文件变更', List], ['历史', History], ['分支', GitBranch],
@@ -53,6 +54,13 @@ export function App() {
   });
   const [feedback, setFeedback] = useState({ text: '空闲', error: false });
   const [opening, setOpening] = useState(false);
+  const report = useCallback((text: string, error = false) => setFeedback({ text, error }), []);
+  const repos = useRepositories(report);
+  const [directory, setDirectory] = useState('');
+  const [trusted, setTrusted] = useState(false);
+  const [initialize, setInitialize] = useState(false);
+  const head = repos.repo?.head;
+  const branch = !head ? '无分支' : head.kind === 'detached' ? `分离 HEAD ${head.oid.slice(0, 8)}` : head.reference.replace(/^refs\/heads\//, '');
   const dialog = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const menuTrigger = useRef<HTMLElement>(null);
@@ -83,12 +91,16 @@ export function App() {
   function select(next: Page) {
     setPage(next); setSizes(widths(next)); setDetail(false);
   }
-  function showOpen(trigger: HTMLElement | null) {
-    if (!dialog.current || dialog.current.open) return;
+  function showOpen(trigger: HTMLElement | null, create = false, path = '') {
+    if (!dialog.current || dialog.current.open || repos.pending) return;
     modalTrigger.current = trigger;
+    setDirectory(path); setTrusted(false); setInitialize(create); repos.clearProblem();
     dialog.current.showModal();
   }
-  function refresh() { setFeedback({ text: '当前没有已打开的仓库', error: false }); }
+  function refresh() {
+    if (repos.native) void repos.refresh();
+    else report('当前没有已打开的仓库');
+  }
   useEffect(() => {
     function shortcut(event: globalThis.KeyboardEvent) {
       if (dialog.current?.open) return;
@@ -101,7 +113,7 @@ export function App() {
     }
     document.addEventListener('keydown', shortcut);
     return () => document.removeEventListener('keydown', shortcut);
-  }, []);
+  });
 
   async function probeEditor() {
     setOpening(true);
@@ -141,7 +153,7 @@ export function App() {
           <button onClick={() => { if (menu.current) menu.current.open = false; menuTrigger.current?.focus(); select('设置'); }}>设置</button>
         </div>
       </details>
-      <span className="muted toolbar-context">未打开仓库 · 无分支</span>
+      <span className="muted toolbar-context" title={repos.repo?.displayPath}>{repos.repo ? branch : '未打开仓库 · 无分支'}</span>
       <div className="toolbar-actions">
         <Button variant="outline" onClick={refresh} title="刷新" aria-label="刷新"><RefreshCw size={16} aria-hidden /></Button>
         {['Fetch', 'Pull', 'Push'].map(label => <Button key={label} variant="outline" disabled title="打开仓库并配置远程后可用">{label}</Button>)}
@@ -158,13 +170,30 @@ export function App() {
       <main aria-label={page}>
         <section id="panel-list" className="list-panel" aria-labelledby="list-title" hidden={!split && detail} style={split ? { width: list } : undefined}>
           <h1 id="list-title">{page}</h1>
-          {page === '设置' ? <fieldset><legend>外观主题</legend>
+          {page === '设置' ? <><fieldset><legend>外观主题</legend>
             {([['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']] as const).map(([value, label]) => <label key={value}>
               <input name="theme" type="radio" checked={theme === value} onChange={() => { setTheme(value); save('gitjun.theme', value); }} /> {label}
             </label>)}
-          </fieldset> : <div className="card"><h2>尚未打开仓库</h2><p className="muted">仓库管理将在下一里程碑接入。</p>
-            <Button ref={openButton} onClick={event => showOpen(event.currentTarget)}>打开仓库</Button>
-            {page === '仓库' && <><Button variant="outline" disabled>初始化仓库</Button><p className="muted">没有最近记录</p></>}
+          </fieldset>{repos.settings && <form className="card" key={JSON.stringify(repos.settings)} onSubmit={event => {
+            event.preventDefault(); const data = new FormData(event.currentTarget);
+            void repos.update({ gitPath: String(data.get('gitPath')).trim() || null, initialBranch: String(data.get('initialBranch')) });
+          }}>
+            <h2>Git 设置</h2><p className="muted">{repos.version ? `Git ${repos.version.version}（最低 ${repos.version.minimumVersion}）` : 'Git 尚未通过检测'}</p>
+            <label>Git 可执行文件<input name="gitPath" placeholder="留空使用系统 PATH" defaultValue={repos.settings.gitPath ?? ''} /></label>
+            <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
+            <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
+            {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
+          </form>}</> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
+            {repos.repo && <><p className="repository-path" title={repos.repo.displayPath}>{repos.repo.displayPath}</p>
+              {head?.kind === 'unborn' && <p>空仓库，尚无提交</p>}
+              {repos.repo.gitDir !== repos.repo.commonDir && <p>关联工作树</p>}
+              <Button variant="outline" disabled={repos.pending} onClick={() => void repos.close()}>关闭仓库</Button></>}
+            <Button ref={openButton} disabled={repos.pending} onClick={event => showOpen(event.currentTarget)}>{repos.repo ? '切换仓库' : '打开仓库'}</Button>
+            {page === '仓库' && <><Button variant="outline" disabled={!repos.native || repos.pending} onClick={event => showOpen(event.currentTarget, true)}>初始化仓库</Button>
+              <h2>最近仓库</h2>{repos.recent.length ? <ul className="recent-list">{repos.recent.map(item => <li key={item.path}>
+                <Button variant="ghost" className="recent-path" title={item.path} disabled={repos.pending} onClick={event => showOpen(event.currentTarget, false, item.path)}><span>{item.path}</span></Button>
+                <Button variant="outline" disabled={repos.pending} aria-label={`移除最近记录 ${item.path}`} onClick={() => void repos.remove(item.path)}>移除</Button>
+              </li>)}</ul> : <p className="muted">没有最近记录</p>}</>}
           </div>}
           {!split && <Button ref={detailButton} variant="outline" onClick={() => setDetail(true)}>查看详情</Button>}
         </section>
@@ -178,15 +207,27 @@ export function App() {
         </section>
       </main>
     </div>
-    <footer className="statusbar"><span>无分支</span><span className={feedback.error ? 'negative' : ''} aria-live="polite">{feedback.text}</span></footer>
-    <dialog ref={dialog} aria-labelledby={dialogTitle} onClose={() => {
+    <footer className="statusbar"><span>{branch}</span><span className={feedback.error ? 'negative' : ''} aria-live="polite">{feedback.text}</span></footer>
+    <dialog ref={dialog} aria-labelledby={dialogTitle} onCancel={event => { if (repos.pending) event.preventDefault(); }} onClose={() => {
       const trigger = modalTrigger.current;
       if (trigger?.isConnected && trigger !== document.body) trigger.focus();
       else (openButton.current ?? menuTrigger.current)?.focus();
     }}>
-      <h2 id={dialogTitle}>打开仓库</h2>
-      <p>此版本仅提供工程基础。原生目录选择及仓库管理将在下一里程碑接入。</p>
-      <form method="dialog"><Button type="submit" autoFocus>关闭</Button></form>
+      <h2 id={dialogTitle}>{initialize ? '初始化仓库' : '打开仓库'}</h2>
+      {repos.native ? <form onSubmit={async event => {
+        event.preventDefault(); if (await repos.open(directory, trusted, initialize)) dialog.current?.close();
+      }}>
+        <p>{initialize ? `在所选空目录初始化（默认分支：${repos.settings?.initialBranch ?? 'main'}）。` : '选择仓库或工作树目录。仅打开你信任的仓库。'}</p>
+        <label>目录<input value={directory} required onChange={event => { setDirectory(event.target.value); setTrusted(false); }} disabled={repos.pending} /></label>
+        <Button variant="outline" disabled={repos.pending} onClick={() => void repos.pick(path => { setDirectory(path); setTrusted(false); })}>选择目录</Button>
+        <label className="trust"><input type="checkbox" checked={trusted} disabled={repos.pending} onChange={event => setTrusted(event.target.checked)} /> 我信任此目录</label>
+        {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
+        <div className="dialog-actions"><Button variant="outline" autoFocus disabled={repos.pending} onClick={() => dialog.current?.close()}>取消</Button>
+          <Button type="submit" disabled={repos.pending || !directory || !trusted}>{initialize ? '确认初始化' : '确认打开'}</Button></div>
+      </form> : <>
+        <p>浏览器预览中无法访问本地仓库。请使用桌面应用。</p>
+        <form method="dialog"><Button type="submit" autoFocus>关闭</Button></form>
+      </>}
     </dialog>
   </div>;
 }

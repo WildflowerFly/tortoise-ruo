@@ -4,13 +4,17 @@ export type RepoId = string;
 
 export type TaskId = string;
 
-export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
+export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "directoryNotEmpty" | "branchNameInvalid" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
 
 export type AppError = { code: ErrorCode, messageKey: string, details: string | null, retryable: boolean, repoId: RepoId | null, taskId: TaskId | null, };
 
 export type GitInstallation = { version: string, minimumVersion: string, };
 
 export type OpenRepository = { path: string, trusted: boolean, };
+
+export type GitSettings = { gitPath: string | null, initialBranch: string, };
+
+export type RecentRepository = { path: string, lastOpenedAt: string, };
 
 export type HeadState = { "kind": "unborn", reference: string, } | { "kind": "branch", reference: string, oid: string, } | { "kind": "detached", oid: string, };
 

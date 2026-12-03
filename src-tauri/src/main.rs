@@ -13,14 +13,18 @@ fn shell_ready() -> Result<(), String> {
 fn main() {
     use git_jun::commands;
     tauri::Builder::default()
-        .setup(|app| {
-            commands::setup(app.handle());
-            Ok(())
-        })
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| commands::setup(app.handle()))
         .invoke_handler(tauri::generate_handler![
             shell_ready,
             commands::check_git_installation,
             commands::open_repository,
+            commands::create_repository,
+            commands::pick_repository_directory,
+            commands::get_settings,
+            commands::update_settings,
+            commands::get_recent_repositories,
+            commands::remove_recent_repository,
             commands::close_repository,
             commands::get_repository_status,
             commands::start_repository_probe,

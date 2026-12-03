@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-recent-repositories"
+description = "Enables the get_recent_repositories command without any pre-configured scope."
+commands.allow = ["get_recent_repositories"]
+
+[[permission]]
+identifier = "deny-get-recent-repositories"
+description = "Denies the get_recent_repositories command without any pre-configured scope."
+commands.deny = ["get_recent_repositories"]

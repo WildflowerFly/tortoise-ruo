@@ -1,27 +1,38 @@
 use std::{path::Path, sync::Arc};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::sync::broadcast::error::RecvError;
+use tauri_plugin_dialog::DialogExt;
+use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, GitInstallation, OpenRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey,
-        TaskProgress,
+        AppError, ErrorCode, GitInstallation, GitSettings, OpenRepository, RecentRepository,
+        RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
     },
     infra::{
         git::{GitRunner, MIN_GIT},
+        preferences::Preferences,
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler},
     },
 };
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct DesktopState {
     repos: Arc<RepoRegistry>,
     operations: Arc<Scheduler>,
+    preferences: Arc<Preferences>,
+    create_lock: Arc<Mutex<()>>,
 }
 
-pub fn setup(app: &AppHandle) {
-    let state = DesktopState::default();
+pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let preferences = Preferences::load(app.path().app_data_dir()?.join("preferences.json"))
+        .map_err(|_| std::io::Error::other("preferences unavailable"))?;
+    let state = DesktopState {
+        repos: Arc::default(),
+        operations: Arc::default(),
+        preferences: Arc::new(preferences),
+        create_lock: Arc::default(),
+    };
     let mut progress = state.operations.subscribe();
     app.manage(state);
     let app = app.clone();
@@ -38,11 +49,69 @@ pub fn setup(app: &AppHandle) {
             }
         }
     });
+    Ok(())
+}
+
+async fn configured_git(preferences: &Preferences) -> Result<GitRunner, AppError> {
+    let settings = preferences.settings().await;
+    Ok(GitRunner::discover(settings.git_path.as_deref().map(Path::new)).await?)
 }
 
 #[tauri::command]
-pub async fn check_git_installation() -> Result<GitInstallation, AppError> {
-    let git = GitRunner::discover(None).await?;
+pub async fn get_settings(state: State<'_, DesktopState>) -> Result<GitSettings, AppError> {
+    Ok(state.preferences.settings().await)
+}
+
+#[tauri::command]
+pub async fn update_settings(
+    state: State<'_, DesktopState>,
+    settings: GitSettings,
+) -> Result<GitSettings, AppError> {
+    state.preferences.update(settings).await
+}
+
+#[tauri::command]
+pub async fn get_recent_repositories(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<RecentRepository>, AppError> {
+    Ok(state.preferences.recent().await)
+}
+
+#[tauri::command]
+pub async fn remove_recent_repository(
+    state: State<'_, DesktopState>,
+    path: String,
+) -> Result<(), AppError> {
+    state.preferences.remove(&path).await
+}
+
+#[tauri::command]
+pub async fn pick_repository_directory(app: AppHandle) -> Result<Option<String>, AppError> {
+    let (send, recv) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |selected| {
+        let _ = send.send(selected);
+    });
+    let selected = recv
+        .await
+        .map_err(|_| AppError::new(ErrorCode::Internal, "repo.directoryPickerFailed", true))?;
+    selected
+        .map(|chosen| {
+            chosen
+                .into_path()
+                .ok()
+                .and_then(|path| path.into_os_string().into_string().ok())
+                .ok_or_else(|| {
+                    AppError::new(ErrorCode::PathUnsupported, "repo.pathUnsupported", false)
+                })
+        })
+        .transpose()
+}
+
+#[tauri::command]
+pub async fn check_git_installation(
+    state: State<'_, DesktopState>,
+) -> Result<GitInstallation, AppError> {
+    let git = configured_git(&state.preferences).await?;
     let (major, minor, patch) = MIN_GIT;
     Ok(GitInstallation {
         version: git.version().to_owned(),
@@ -55,21 +124,43 @@ pub async fn open_repository(
     state: State<'_, DesktopState>,
     request: OpenRepository,
 ) -> Result<RepoSnapshot, AppError> {
-    // The client must explicitly confirm trust before opening; no history/settings persistence at this stage.
+    state
+        .operations
+        .with_read(access_repository(&state, request, false))
+        .await
+}
+
+#[tauri::command]
+pub async fn create_repository(
+    state: State<'_, DesktopState>,
+    request: OpenRepository,
+) -> Result<RepoSnapshot, AppError> {
+    let _create = state.create_lock.lock().await;
+    access_repository(&state, request, true).await
+}
+
+async fn access_repository(
+    state: &DesktopState,
+    request: OpenRepository,
+    initialize: bool,
+) -> Result<RepoSnapshot, AppError> {
     if !request.trusted {
         return Err(AppError::new(
-            crate::domain::dto::ErrorCode::TrustRequired,
+            ErrorCode::TrustRequired,
             "repo.trustRequired",
             false,
         ));
     }
-    state
-        .operations
-        .with_read(async {
-            let git = GitRunner::discover(None).await?;
-            state.repos.open(&git, Path::new(&request.path), true).await
-        })
-        .await
+    let settings = state.preferences.settings().await;
+    let git = GitRunner::discover(settings.git_path.as_deref().map(Path::new)).await?;
+    let path = Path::new(&request.path);
+    if initialize {
+        git.initialize(path, &settings.initial_branch).await?;
+    }
+    let repo = state.repos.open(&git, path, true).await?;
+    // Preferences are ancillary: failure to record recents must not turn a successful init into a failed write.
+    let _ = state.preferences.remember(repo.worktree.clone()).await;
+    Ok(repo)
 }
 
 #[tauri::command]
@@ -85,9 +176,9 @@ pub async fn get_repository_status(
     state
         .operations
         .with_read(async {
-            let git = GitRunner::discover(None)
+            let git = configured_git(&state.preferences)
                 .await
-                .map_err(|error| AppError::from(error).for_repo(&repo_id))?;
+                .map_err(|error| error.for_repo(&repo_id))?;
             state.repos.snapshot(&git, &repo_id).await
         })
         .await
@@ -104,11 +195,12 @@ pub fn start_repository_probe(
     let worker_key = key.clone();
     let repos = state.repos.clone();
     let operations = state.operations.clone();
+    let preferences = state.preferences.clone();
     tauri::async_runtime::spawn(async move {
         operations
             .run_probe(&worker_key, async {
                 let verify = async {
-                    let git = GitRunner::discover(None).await?;
+                    let git = configured_git(&preferences).await?;
                     repos.snapshot(&git, &repo_id).await?;
                     Ok::<_, AppError>(())
                 };
