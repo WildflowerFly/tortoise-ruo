@@ -6,7 +6,11 @@ use std::{
     process::{ExitStatus, Stdio},
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, process::Command, time::timeout};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::Command,
+    time::timeout,
+};
 
 pub const MIN_GIT: (u32, u32, u32) = (2, 43, 0);
 const OUTPUT_LIMIT: u64 = 8 * 1024 * 1024;
@@ -61,7 +65,7 @@ impl GitRunner {
             Some(path) => validated_path(path)?,
             None => find_in_path(env::var_os("PATH").as_deref())?,
         };
-        let output = execute(&executable, None, &["--version".into()])
+        let output = execute(&executable, None, &["--version".into()], None)
             .await
             .map_err(|error| match error {
                 GitError::Io => GitError::InvalidExecutable,
@@ -221,7 +225,21 @@ impl GitRunner {
         }
         let mut fixed = vec![OsString::from("-c"), OsString::from("core.fsmonitor=false")];
         fixed.extend(args.into_iter().map(Into::into));
-        execute(&self.executable, Some(cwd), &fixed).await
+        execute(&self.executable, Some(cwd), &fixed, None).await
+    }
+
+    pub(super) async fn with_input(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        input: &[u8],
+    ) -> Result<GitOutput, GitError> {
+        let args: Vec<OsString> = ["-c", "core.fsmonitor=false"]
+            .into_iter()
+            .chain(args.iter().copied())
+            .map(OsString::from)
+            .collect();
+        execute(&self.executable, Some(cwd), &args, Some(input)).await
     }
 }
 
@@ -310,6 +328,7 @@ async fn execute(
     executable: &Path,
     cwd: Option<&Path>,
     args: &[OsString],
+    input: Option<&[u8]>,
 ) -> Result<GitOutput, GitError> {
     let mut command = Command::new(executable);
     if let Some(cwd) = cwd {
@@ -330,7 +349,11 @@ async fn execute(
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
@@ -341,9 +364,22 @@ async fn execute(
         let mut stdout = child.stdout.take().expect("piped").take(OUTPUT_LIMIT + 1);
         let mut stderr = child.stderr.take().expect("piped").take(OUTPUT_LIMIT + 1);
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let stdin = child.stdin.take();
+        let send = async {
+            if let (Some(mut stdin), Some(input)) = (stdin, input) {
+                if let Err(error) = stdin.write_all(input).await {
+                    // Git can reject a request (e.g. a locked Index) before reading stdin.
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        return Err(GitError::Io);
+                    }
+                }
+            }
+            Ok(())
+        };
         tokio::try_join!(
             read_bounded(&mut stdout, &mut out),
-            read_bounded(&mut stderr, &mut err)
+            read_bounded(&mut stderr, &mut err),
+            send
         )?;
         Ok(GitOutput {
             status: child.wait().await.map_err(|_| GitError::Io)?,

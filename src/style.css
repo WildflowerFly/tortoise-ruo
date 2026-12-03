@@ -58,7 +58,11 @@ dialog p { margin:12px 0 16px; }
 .repository-path { overflow-wrap:anywhere; }
 .status-section { width:100%; }
 .status-files { display:grid; gap:6px; }
-.status-files li { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.status-files li { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; min-width:0; }
+.file-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.file-actions button { padding:3px 7px; border:1px solid var(--control-border); border-radius:6px; }
+.file-actions button:disabled { opacity:.55; }
+.status-files .file-actions { flex-basis:100%; }
 .status-files span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .status-files small { margin-inline-start:auto; white-space:nowrap; }
 .recent-list { display:grid; gap:4px; width:100%; }

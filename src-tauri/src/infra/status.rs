@@ -32,21 +32,7 @@ pub async fn read_status(
     id: &RepoId,
     cwd: &Path,
 ) -> Result<(StatusSection, StatusSection), AppError> {
-    let raw = git
-        .read(
-            cwd,
-            [
-                "status",
-                "--porcelain=v2",
-                "-z",
-                "--untracked-files=all",
-                "--ignore-submodules=none",
-                "--find-renames=50%",
-            ],
-        )
-        .await?
-        .checked()?
-        .stdout;
+    let raw = status_bytes(git, cwd).await?;
     let work = git
         .read(
             cwd,
@@ -86,10 +72,51 @@ pub async fn read_status(
     let cwd = cwd.to_owned();
     tokio::task::spawn_blocking(move || {
         let untracked = measure_untracked(&cwd, &raw)?;
-        parse(&id, &raw, &stats(&work)?, &stats(&index)?, &untracked)
+        parse(
+            &id,
+            &raw,
+            &stats(&work)?,
+            &stats(&index)?,
+            &untracked,
+            |_, _, _| {},
+        )
     })
     .await
     .map_err(|_| invalid())?
+}
+
+pub(super) async fn status_bytes(git: &GitRunner, cwd: &Path) -> Result<Vec<u8>, AppError> {
+    Ok(git
+        .read(
+            cwd,
+            [
+                "status",
+                "--porcelain=v2",
+                "-z",
+                "--untracked-files=all",
+                "--ignore-submodules=none",
+                "--find-renames=50%",
+            ],
+        )
+        .await?
+        .checked()?
+        .stdout)
+}
+
+pub(super) fn status_paths<'a>(
+    id: &RepoId,
+    raw: &'a [u8],
+    capture: impl FnMut(&FileEntry, &'a [u8], Option<&'a [u8]>),
+) -> Result<(), AppError> {
+    parse(
+        id,
+        raw,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+        capture,
+    )
+    .map(|_| ())
 }
 
 fn records(data: &[u8]) -> Result<impl Iterator<Item = &[u8]>, AppError> {
@@ -236,12 +263,13 @@ fn section() -> StatusSection {
     }
 }
 
-fn parse(
+fn parse<'a>(
     id: &RepoId,
-    raw: &[u8],
+    raw: &'a [u8],
     work: &Stats<'_>,
     index: &Stats<'_>,
     untracked: &Untracked,
+    mut capture: impl FnMut(&FileEntry, &'a [u8], Option<&'a [u8]>),
 ) -> Result<(StatusSection, StatusSection), AppError> {
     let (mut worktree, mut staged) = (section(), section());
     let mut records = records(raw)?;
@@ -337,6 +365,15 @@ fn parse(
                 additions: counts.map(|c| c.0),
                 deletions: counts.map(|c| c.1),
             };
+            capture(
+                &entry,
+                path,
+                if matches!(status, b'R' | b'C') {
+                    old
+                } else {
+                    None
+                },
+            );
             if let Some((a, d)) = counts {
                 target.additions = target.additions.saturating_add(a);
                 target.deletions = target.deletions.saturating_add(d);

@@ -6,7 +6,7 @@
   "permissions": [
     "core:event:allow-listen", "core:event:allow-unlisten",
     "allow-shell-ready", "allow-check-git-installation", "allow-open-repository",
-    "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-start-repository-probe",
+    "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-change-local-files", "allow-open-local-file", "allow-start-repository-probe",
     "allow-get-task", "allow-cancel-task", "allow-create-repository", "allow-pick-repository-directory",
     "allow-get-settings", "allow-update-settings", "allow-get-recent-repositories", "allow-remove-recent-repository"
   ]

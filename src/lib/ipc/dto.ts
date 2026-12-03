@@ -32,6 +32,10 @@ export type RemoteConnection = "unknown" | "reachable" | "unreachable" | "authen
 
 export type LocalStatus = { repository: RepoSnapshot, worktree: StatusSection, staged: StatusSection, };
 
+export type ChangeFiles = { repoId: RepoId, generation: number, action: FileAction, fileIds: Array<string>, confirmed: boolean, };
+
+export type FileAction = "stage" | "unstage" | "discard";
+
 export type StatusSection = { files: Array<FileEntry>, additions: number, deletions: number, unknownCount: number, };
 
 export type FileEntry = { fileId: string, displayPath: string, oldPath: string | null, indexStatus: string, worktreeStatus: string, source: DiffSource, category: FileCategory, additions: number | null, deletions: number | null, };

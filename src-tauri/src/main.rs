@@ -14,6 +14,11 @@ fn main() {
     use git_jun::commands;
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .setup(|app| commands::setup(app.handle()))
         .invoke_handler(tauri::generate_handler![
             shell_ready,
@@ -28,6 +33,8 @@ fn main() {
             commands::close_repository,
             commands::get_repository_status,
             commands::get_local_status,
+            commands::change_local_files,
+            commands::open_local_file,
             commands::start_repository_probe,
             commands::get_task,
             commands::cancel_task,

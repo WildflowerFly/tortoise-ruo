@@ -5,14 +5,15 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, ErrorCode, GitInstallation, GitSettings, LocalStatus, OpenRepository,
-        RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
+        AppError, ChangeFiles, ErrorCode, GitInstallation, GitSettings, LocalStatus,
+        OpenRepository, RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
     },
     infra::{
+        file_actions::{change_files, locate_file},
         git::{GitRunner, MIN_GIT},
         preferences::Preferences,
         repository::RepoRegistry,
-        scheduler::{Outcome, Scheduler},
+        scheduler::{Outcome, Scheduler, WriteScope},
         status::read_status,
         watcher::RepoWatchers,
     },
@@ -216,6 +217,81 @@ pub async fn get_local_status(
         })
         .await
         .map_err(|error: AppError| error.for_repo(&repo_id))
+}
+
+#[tauri::command]
+pub async fn open_local_file(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    file_id: String,
+    reveal: bool,
+) -> Result<(), AppError> {
+    use tauri_plugin_opener::OpenerExt;
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    let path = state
+        .operations
+        .with_read(locate_file(&git, &repo, &file_id, !reveal))
+        .await?;
+    state.repos.get(&repo_id)?;
+    let result = if reveal {
+        app.opener().reveal_item_in_dir(path)
+    } else {
+        app.opener().open_path(
+            path.to_str().ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::PathUnsupported,
+                    "repo.fileActionUnsupported",
+                    false,
+                )
+            })?,
+            None::<&str>,
+        )
+    };
+    result.map_err(|_| {
+        AppError::new(ErrorCode::PathUnsupported, "repo.openFileFailed", true).for_repo(&repo_id)
+    })
+}
+
+#[tauri::command]
+pub async fn change_local_files(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: ChangeFiles,
+) -> Result<(), AppError> {
+    let state = state.inner().clone();
+    let repo = state.repos.get(&request.repo_id)?;
+    let key = state.operations.enqueue(&repo)?;
+    tauri::async_runtime::spawn(async move {
+        let scheduler = state.operations.clone();
+        scheduler
+            .run_write(&key, &repo, WriteScope::Worktree, || async {
+                let result = async {
+                    let git = configured_git(&state.preferences).await?;
+                    change_files(&git, &state.repos, &repo, &request).await
+                }
+                .await;
+                if let Ok(event) = state.repos.invalidate(&repo.id, vec![RepoDomain::Status]) {
+                    let _ = app.emit_to("main", "repo-invalidated", event);
+                }
+                match result {
+                    Ok(()) => Outcome::Success,
+                    Err(error) => Outcome::Failure(error),
+                }
+            })
+            .await;
+        let result = scheduler.get(&key)?;
+        if result.phase == crate::domain::dto::TaskPhase::Succeeded {
+            Ok(())
+        } else {
+            Err(result.error.unwrap_or_else(|| {
+                AppError::new(ErrorCode::Internal, "repo.fileActionFailed", true).for_repo(&repo.id)
+            }))
+        }
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::Internal, "repo.fileActionFailed", true))?
 }
 
 #[tauri::command]

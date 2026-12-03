@@ -5,12 +5,13 @@ edition = "2021"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:notify"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:notify"]
 custom-protocol = ["desktop", "tauri/custom-protocol"]
 
 [dependencies]
 tauri = { version = "2", optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-opener = { version = "2", optional = true }
 tokio = { version = "1", features = ["macros", "process", "rt", "io-util", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 ts-rs = "11"

@@ -14,6 +14,8 @@ fn main() {
             "close_repository",
             "get_repository_status",
             "get_local_status",
+            "change_local_files",
+            "open_local_file",
             "start_repository_probe",
             "get_task",
             "cancel_task",

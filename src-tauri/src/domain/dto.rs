@@ -208,6 +208,24 @@ pub struct LocalStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct ChangeFiles {
+    pub repo_id: RepoId,
+    pub generation: u32,
+    pub action: FileAction,
+    pub file_ids: Vec<String>,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FileAction {
+    Stage,
+    Unstage,
+    Discard,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct StatusSection {
     pub files: Vec<FileEntry>,
     pub additions: u32,
@@ -511,6 +529,8 @@ pub fn typescript_contract() -> String {
         RemoteSummary,
         RemoteConnection,
         LocalStatus,
+        ChangeFiles,
+        FileAction,
         StatusSection,
         FileEntry,
         FileCategory,

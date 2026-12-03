@@ -1,3 +1,4 @@
+pub mod file_actions;
 pub mod git;
 pub mod preferences;
 pub mod repository;

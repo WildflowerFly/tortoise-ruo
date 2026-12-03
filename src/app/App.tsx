@@ -186,7 +186,7 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel snapshot={localStatus.snapshot} error={localStatus.error} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
+          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
             {repos.repo && <><p className="repository-path" title={repos.repo.displayPath}>{repos.repo.displayPath}</p>
               {head?.kind === 'unborn' && <p>空仓库，尚无提交</p>}
               {repos.repo.gitDir !== repos.repo.commonDir && <p>关联工作树</p>}
