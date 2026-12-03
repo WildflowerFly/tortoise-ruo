@@ -30,6 +30,10 @@ export type RemoteSummary = { name: string, fetchUrl: string | null, pushUrl: st
 
 export type RemoteConnection = "unknown" | "reachable" | "unreachable" | "authenticationRequired";
 
+export type LocalStatus = { repository: RepoSnapshot, worktree: StatusSection, staged: StatusSection, };
+
+export type StatusSection = { files: Array<FileEntry>, additions: number, deletions: number, unknownCount: number, };
+
 export type FileEntry = { fileId: string, displayPath: string, oldPath: string | null, indexStatus: string, worktreeStatus: string, source: DiffSource, category: FileCategory, additions: number | null, deletions: number | null, };
 
 export type FileCategory = "text" | "binary" | "submodule" | "symlink" | "tooLarge" | "unsupported";

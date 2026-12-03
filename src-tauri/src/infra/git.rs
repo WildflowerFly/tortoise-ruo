@@ -211,7 +211,7 @@ impl GitRunner {
         .await
     }
 
-    async fn read<I, S>(&self, cwd: &Path, args: I) -> Result<GitOutput, GitError>
+    pub(super) async fn read<I, S>(&self, cwd: &Path, args: I) -> Result<GitOutput, GitError>
     where
         I: IntoIterator<Item = S>,
         S: Into<OsString>,
@@ -219,12 +219,9 @@ impl GitRunner {
         if !cwd.is_absolute() || !cwd.is_dir() {
             return Err(GitError::InvalidDirectory);
         }
-        execute(
-            &self.executable,
-            Some(cwd),
-            &args.into_iter().map(Into::into).collect::<Vec<_>>(),
-        )
-        .await
+        let mut fixed = vec![OsString::from("-c"), OsString::from("core.fsmonitor=false")];
+        fixed.extend(args.into_iter().map(Into::into));
+        execute(&self.executable, Some(cwd), &fixed).await
     }
 }
 

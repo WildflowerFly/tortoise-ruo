@@ -5,14 +5,16 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, ErrorCode, GitInstallation, GitSettings, OpenRepository, RecentRepository,
-        RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
+        AppError, ErrorCode, GitInstallation, GitSettings, LocalStatus, OpenRepository,
+        RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
     },
     infra::{
         git::{GitRunner, MIN_GIT},
         preferences::Preferences,
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler},
+        status::read_status,
+        watcher::RepoWatchers,
     },
 };
 
@@ -22,6 +24,7 @@ pub struct DesktopState {
     operations: Arc<Scheduler>,
     preferences: Arc<Preferences>,
     create_lock: Arc<Mutex<()>>,
+    watchers: Arc<RepoWatchers>,
 }
 
 pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -32,6 +35,7 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         operations: Arc::default(),
         preferences: Arc::new(preferences),
         create_lock: Arc::default(),
+        watchers: Arc::default(),
     };
     let mut progress = state.operations.subscribe();
     app.manage(state);
@@ -121,26 +125,29 @@ pub async fn check_git_installation(
 
 #[tauri::command]
 pub async fn open_repository(
+    app: AppHandle,
     state: State<'_, DesktopState>,
     request: OpenRepository,
 ) -> Result<RepoSnapshot, AppError> {
     state
         .operations
-        .with_read(access_repository(&state, request, false))
+        .with_read(access_repository(&state, app, request, false))
         .await
 }
 
 #[tauri::command]
 pub async fn create_repository(
+    app: AppHandle,
     state: State<'_, DesktopState>,
     request: OpenRepository,
 ) -> Result<RepoSnapshot, AppError> {
     let _create = state.create_lock.lock().await;
-    access_repository(&state, request, true).await
+    access_repository(&state, app, request, true).await
 }
 
 async fn access_repository(
     state: &DesktopState,
+    app: AppHandle,
     request: OpenRepository,
     initialize: bool,
 ) -> Result<RepoSnapshot, AppError> {
@@ -160,12 +167,17 @@ async fn access_repository(
     let repo = state.repos.open(&git, path, true).await?;
     // Preferences are ancillary: failure to record recents must not turn a successful init into a failed write.
     let _ = state.preferences.remember(repo.worktree.clone()).await;
+    let registered = state.repos.get(&repo.repo_id)?;
+    let (watchers, registry) = (state.watchers.clone(), state.repos.clone());
+    tokio::task::spawn_blocking(move || watchers.start(registered, registry, app));
     Ok(repo)
 }
 
 #[tauri::command]
 pub fn close_repository(state: State<'_, DesktopState>, repo_id: RepoId) -> Result<(), AppError> {
-    state.repos.close(&repo_id)
+    state.repos.close(&repo_id)?;
+    state.watchers.stop(&repo_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -182,6 +194,28 @@ pub async fn get_repository_status(
             state.repos.snapshot(&git, &repo_id).await
         })
         .await
+}
+
+#[tauri::command]
+pub async fn get_local_status(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+) -> Result<LocalStatus, AppError> {
+    state
+        .operations
+        .with_read(async {
+            let repo = state.repos.get(&repo_id)?;
+            let git = configured_git(&state.preferences).await?;
+            let (worktree, staged) = read_status(&git, &repo_id, &repo.worktree).await?;
+            let repository = state.repos.snapshot(&git, &repo_id).await?;
+            Ok(LocalStatus {
+                worktree,
+                staged,
+                repository,
+            })
+        })
+        .await
+        .map_err(|error: AppError| error.for_repo(&repo_id))
 }
 
 #[tauri::command]

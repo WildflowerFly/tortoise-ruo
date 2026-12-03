@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { GitInstallation, GitSettings, OpenRepository, RecentRepository, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
+import type { GitInstallation, GitSettings, LocalStatus, OpenRepository, RecentRepository, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
   checkGit: () => invoke<GitInstallation>('check_git_installation'),
@@ -13,6 +13,7 @@ export const ipc = {
   openRepository: (request: OpenRepository) => invoke<RepoSnapshot>('open_repository', { request }),
   closeRepository: (repoId: RepoId) => invoke<void>('close_repository', { repoId }),
   repositoryStatus: (repoId: RepoId) => invoke<RepoSnapshot>('get_repository_status', { repoId }),
+  localStatus: (repoId: RepoId) => invoke<LocalStatus>('get_local_status', { repoId }),
   startProbe: (repoId: RepoId) => invoke<TaskKey>('start_repository_probe', { repoId }),
   getOperation: (key: TaskKey) => invoke<TaskProgress>('get_task', { key }),
   cancelOperation: (key: TaskKey) => invoke<TaskProgress>('cancel_task', { key }),

@@ -27,6 +27,7 @@ fn main() {
             commands::remove_recent_repository,
             commands::close_repository,
             commands::get_repository_status,
+            commands::get_local_status,
             commands::start_repository_probe,
             commands::get_task,
             commands::cancel_task,

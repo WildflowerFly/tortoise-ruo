@@ -200,6 +200,23 @@ pub enum RemoteConnection {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct LocalStatus {
+    pub repository: RepoSnapshot,
+    pub worktree: StatusSection,
+    pub staged: StatusSection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusSection {
+    pub files: Vec<FileEntry>,
+    pub additions: u32,
+    pub deletions: u32,
+    pub unknown_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct FileEntry {
     pub file_id: String,
     pub display_path: String,
@@ -493,6 +510,8 @@ pub fn typescript_contract() -> String {
         RepoSnapshot,
         RemoteSummary,
         RemoteConnection,
+        LocalStatus,
+        StatusSection,
         FileEntry,
         FileCategory,
         ComparisonMode,

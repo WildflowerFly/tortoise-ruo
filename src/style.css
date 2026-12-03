@@ -56,6 +56,11 @@ dialog::backdrop { background:#0008; }
 dialog p { margin:12px 0 16px; }
 .card > *, .card label { min-width:0; max-width:100%; }
 .repository-path { overflow-wrap:anywhere; }
+.status-section { width:100%; }
+.status-files { display:grid; gap:6px; }
+.status-files li { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.status-files span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.status-files small { margin-inline-start:auto; white-space:nowrap; }
 .recent-list { display:grid; gap:4px; width:100%; }
 .recent-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; }
 .recent-path { justify-content:start; }

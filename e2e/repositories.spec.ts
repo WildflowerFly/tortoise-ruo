@@ -4,7 +4,14 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.addInitScript(() => {
     const path = '/dev/仓库 有空格';
     let recent: { path: string; lastOpenedAt: string }[] = [];
+    let committed = false;
+    function repository() {
+      return { worktree: path, displayPath: path, repoId: 'r1', gitDir: path + '/.git', commonDir: path + '/.git', generation: 1,
+        head: committed ? { kind: 'branch', reference: 'refs/heads/updated', oid: 'a'.repeat(40) } : { kind: 'unborn', reference: 'refs/heads/main' },
+        remotes: null, operation: { kind: 'idle', phase: null } };
+    }
     Object.assign(window, {
+      mockExternalCommit: () => { committed = true; },
       isTauri: true,
       __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { path: string; trusted: boolean } }) => {
         switch (command) {
@@ -14,10 +21,15 @@ test('repository form confirms trust, keeps the active repository on failed swit
           case 'remove_recent_repository': recent = []; return;
           case 'pick_repository_directory': return path;
           case 'shell_ready': case 'close_repository': return;
+          case 'get_local_status': {
+            const files = committed ? [] : [{ fileId: 'file', displayPath: 'example.txt', indexStatus: 'M', worktreeStatus: 'M', oldPath: null, additions: 1, deletions: 0 }];
+            const section = { files, additions: files.length, deletions: 0, unknownCount: 0 };
+            return { repository: repository(), worktree: section, staged: section };
+          }
           case 'open_repository':
             if (args?.request?.path !== path || !args.request.trusted) throw { messageKey: 'repo.invalid' };
             recent = [{ path, lastOpenedAt: '1' }];
-            return { worktree: path, displayPath: path, repoId: 'r1', gitDir: path + '/.git', commonDir: path + '/.git', generation: 1, head: { kind: 'unborn', reference: 'refs/heads/main' }, remotes: null, operation: { kind: 'idle', phase: null } };
+            return repository();
           default: throw new Error('Unexpected IPC: ' + command);
         }
       } },
@@ -42,6 +54,15 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.getByRole('button', { name: /移除最近记录/ }).click();
   await expect(page.getByText('没有最近记录')).toBeVisible();
   await expect(page.getByText('空仓库，尚无提交')).toBeVisible();
+  await page.getByRole('button', { name: '文件变更', exact: true }).click();
+  for (const area of ['工作区', '暂存区']) {
+    await expect(page.getByRole('region', { name: area }).getByText('example.txt')).toBeVisible();
+  }
+  await page.evaluate(() => Reflect.get(window, 'mockExternalCommit')());
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expect(page.getByText('没有变更', { exact: true })).toHaveCount(2);
+  await page.getByRole('button', { name: '仓库', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'updated', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '关闭仓库' }).click();
   await expect(page.getByText('尚未打开仓库')).toBeVisible();
 });

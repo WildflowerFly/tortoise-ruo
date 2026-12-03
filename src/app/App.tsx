@@ -3,6 +3,7 @@ import { ArrowLeft, FolderGit2, GitBranch, GitCompareArrows, History, List, Refr
 import { Button } from '@/components/ui/button';
 import { EditorWorker, loadMonaco } from '@/components/editor/monaco';
 import { useRepositories } from './repositories';
+import { LocalStatusPanel, useLocalStatus } from './local-status';
 
 const pages = [
   ['仓库', FolderGit2], ['文件变更', List], ['历史', History], ['分支', GitBranch],
@@ -59,7 +60,8 @@ export function App() {
   const [directory, setDirectory] = useState('');
   const [trusted, setTrusted] = useState(false);
   const [initialize, setInitialize] = useState(false);
-  const head = repos.repo?.head;
+  const localStatus = useLocalStatus(repos.repo?.repoId);
+  const head = localStatus.snapshot?.repository.head ?? repos.repo?.head;
   const branch = !head ? '无分支' : head.kind === 'detached' ? `分离 HEAD ${head.oid.slice(0, 8)}` : head.reference.replace(/^refs\/heads\//, '');
   const dialog = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -98,7 +100,8 @@ export function App() {
     dialog.current.showModal();
   }
   function refresh() {
-    if (repos.native) void repos.refresh();
+    if (repos.repo) localStatus.refresh();
+    else if (repos.native) void repos.refresh();
     else report('当前没有已打开的仓库');
   }
   useEffect(() => {
@@ -183,7 +186,7 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
+          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel snapshot={localStatus.snapshot} error={localStatus.error} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
             {repos.repo && <><p className="repository-path" title={repos.repo.displayPath}>{repos.repo.displayPath}</p>
               {head?.kind === 'unborn' && <p>空仓库，尚无提交</p>}
               {repos.repo.gitDir !== repos.repo.commonDir && <p>关联工作树</p>}

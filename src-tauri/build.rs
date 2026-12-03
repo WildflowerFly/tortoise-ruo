@@ -13,6 +13,7 @@ fn main() {
             "remove_recent_repository",
             "close_repository",
             "get_repository_status",
+            "get_local_status",
             "start_repository_probe",
             "get_task",
             "cancel_task",
