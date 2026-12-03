@@ -152,7 +152,7 @@ fn directory(root: &Path, path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_dir())
 }
 
-fn native_path(raw: &[u8]) -> Result<PathBuf, AppError> {
+pub(super) fn native_path(raw: &[u8]) -> Result<PathBuf, AppError> {
     #[cfg(unix)]
     let path = {
         use std::os::unix::ffi::OsStrExt;

@@ -63,7 +63,8 @@ dialog p { margin:12px 0 16px; }
 .file-actions button { padding:3px 7px; border:1px solid var(--control-border); border-radius:6px; }
 .file-actions button:disabled { opacity:.55; }
 .status-files .file-actions { flex-basis:100%; }
-.status-files span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.status-files .show-diff { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:start; }
+.diff-editor { width:100%; height:clamp(230px,55vh,650px); margin-top:10px; border:1px solid var(--border); }
 .status-files small { margin-inline-start:auto; white-space:nowrap; }
 .recent-list { display:grid; gap:4px; width:100%; }
 .recent-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; }

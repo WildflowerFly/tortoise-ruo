@@ -14,7 +14,7 @@ test('repository form confirms trust, keeps the active repository on failed swit
     Object.assign(window, {
       mockExternalCommit: () => { committed = true; },
       isTauri: true,
-      __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { path?: string; trusted?: boolean; action?: string; confirmed?: boolean; fileIds?: string[] } }) => {
+      __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { path?: string; trusted?: boolean; action?: string; confirmed?: boolean; fileIds?: string[]; source?: { kind: string } } }) => {
         switch (command) {
           case 'get_settings': return { gitPath: null, initialBranch: 'main' };
           case 'check_git_installation': return { version: '2.43.0', minimumVersion: '2.43.0' };
@@ -24,8 +24,14 @@ test('repository form confirms trust, keeps the active repository on failed swit
           case 'shell_ready': case 'close_repository': return;
           case 'get_local_status': {
             const files = committed ? [] : [{ fileId: 'file', displayPath: 'example.txt', indexStatus: 'M', worktreeStatus: 'M', oldPath: null, additions: 1, deletions: 0 }];
-            const section = { files, additions: files.length, deletions: 0, unknownCount: 0 };
-            return { repository: repository(), worktree: discarded ? { ...section, files: [] } : section, staged: section };
+            const section = (kind: string) => ({ files: files.map(file => ({ ...file, fileId: kind === 'worktree' ? 'file' : 'staged-file', source: { kind } })), additions: files.length, deletions: 0, unknownCount: 0 });
+            return { repository: repository(), worktree: discarded ? { ...section('worktree'), files: [] } : section('worktree'), staged: section('staged') };
+          }
+          case 'get_diff': {
+            if (args?.request?.source?.kind !== 'worktree') throw new Error('Wrong Diff source');
+            const context = Array.from({ length: 48 }, (_, n) => `common ${n}`).join('\n');
+            return { request: { ...args.request, snapshotId: 's1' }, old: { label: '暂存区', content: `${context}\nold` },
+              new: { label: '工作区', content: `${context}\nnew` }, category: 'text', summary: '工作区：末尾无换行', language: 'plaintext' };
           }
           case 'change_local_files': {
             if (args?.request?.action !== 'discard' || !args.request.confirmed || args.request.fileIds?.join(',') !== 'file') throw new Error('Invalid discard');
@@ -70,6 +76,18 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.getByLabel('状态', { exact: true }).selectOption('D');
   await expect(page.getByText('没有符合筛选的文件')).toHaveCount(2);
   await page.getByLabel('状态', { exact: true }).selectOption('');
+  await page.getByRole('button', { name: '工作区差异 example.txt' }).click();
+  await expect(page.getByRole('heading', { name: '比较端点：暂存区 → 工作区' })).toBeVisible();
+  const viewer = page.locator('.diff-editor');
+  await expect(viewer.locator('.monaco-diff-editor')).toBeVisible();
+  await page.getByRole('button', { name: '下一处差异' }).click();
+  await expect(page.getByText('1 / 1 处')).toBeVisible();
+  await page.getByRole('button', { name: '统一', exact: true }).click();
+  await expect(page.getByRole('button', { name: '统一', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '折叠未变化行' }).click();
+  await expect(page.getByRole('button', { name: '折叠未变化行' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '查找', exact: true }).click();
+  await expect(viewer.locator('.find-widget.visible')).toBeVisible();
   const discard = page.getByRole('button', { name: '丢弃 example.txt' });
   await discard.click();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();

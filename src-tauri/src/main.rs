@@ -33,6 +33,7 @@ fn main() {
             commands::close_repository,
             commands::get_repository_status,
             commands::get_local_status,
+            commands::get_diff,
             commands::change_local_files,
             commands::open_local_file,
             commands::start_repository_probe,

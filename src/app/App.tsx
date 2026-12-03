@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { EditorWorker, loadMonaco } from '@/components/editor/monaco';
 import { useRepositories } from './repositories';
 import { LocalStatusPanel, useLocalStatus } from './local-status';
+import { DiffPanel } from './diff-panel';
+import type { FileEntry, RepoId } from '@/lib/ipc/dto';
 
 const pages = [
   ['仓库', FolderGit2], ['文件变更', List], ['历史', History], ['分支', GitBranch],
@@ -47,6 +49,7 @@ function Divider({ name, controls, value, min, max, reset, change }: {
 export function App() {
   const [page, setPage] = useState<Page>('仓库');
   const [detail, setDetail] = useState(false);
+  const [fileSelection, setFileSelection] = useState<{ repoId: RepoId; fileId: string }>();
   const [sizes, setSizes] = useState<Sizes>(() => widths('仓库'));
   const [width, setWidth] = useState(window.innerWidth);
   const [theme, setTheme] = useState<Theme>(() => {
@@ -61,6 +64,15 @@ export function App() {
   const [trusted, setTrusted] = useState(false);
   const [initialize, setInitialize] = useState(false);
   const localStatus = useLocalStatus(repos.repo?.repoId);
+  const selectedFile = fileSelection && fileSelection.repoId === repos.repo?.repoId && localStatus.snapshot
+    ? [...localStatus.snapshot.worktree.files, ...localStatus.snapshot.staged.files].find(file => file.fileId === fileSelection.fileId)
+    : undefined;
+  function showFile(file: FileEntry) {
+    if (!repos.repo) return;
+    setFileSelection({ repoId: repos.repo.repoId, fileId: file.fileId });
+    detailButton.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    setDetail(true);
+  }
   const head = localStatus.snapshot?.repository.head ?? repos.repo?.head;
   const branch = !head ? '无分支' : head.kind === 'detached' ? `分离 HEAD ${head.oid.slice(0, 8)}` : head.reference.replace(/^refs\/heads\//, '');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -70,6 +82,7 @@ export function App() {
   const modalTrigger = useRef<HTMLElement | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const detailButton = useRef<HTMLButtonElement>(null);
+  const compactTrigger = useRef<HTMLButtonElement>(null);
   const dialogTitle = useId();
 
   useLayoutEffect(() => {
@@ -91,7 +104,7 @@ export function App() {
   useLayoutEffect(() => { if (detail) detailTitle.current?.focus(); }, [detail]);
 
   function select(next: Page) {
-    setPage(next); setSizes(widths(next)); setDetail(false);
+    setPage(next); setSizes(widths(next)); setDetail(false); setFileSelection(undefined);
   }
   function showOpen(trigger: HTMLElement | null, create = false, path = '') {
     if (!dialog.current || dialog.current.open || repos.pending) return;
@@ -186,7 +199,7 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
+          </form>}</> : page === '文件变更' && repos.repo ? <LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} select={showFile} /> : <div className="card"><h2>{repos.repo ? branch : '尚未打开仓库'}</h2>
             {repos.repo && <><p className="repository-path" title={repos.repo.displayPath}>{repos.repo.displayPath}</p>
               {head?.kind === 'unborn' && <p>空仓库，尚无提交</p>}
               {repos.repo.gitDir !== repos.repo.commonDir && <p>关联工作树</p>}
@@ -198,15 +211,15 @@ export function App() {
                 <Button variant="outline" disabled={repos.pending} aria-label={`移除最近记录 ${item.path}`} onClick={() => void repos.remove(item.path)}>移除</Button>
               </li>)}</ul> : <p className="muted">没有最近记录</p>}</>}
           </div>}
-          {!split && <Button ref={detailButton} variant="outline" onClick={() => setDetail(true)}>查看详情</Button>}
+          {!split && <Button ref={compactTrigger} variant="outline" onClick={() => { detailButton.current = compactTrigger.current; setDetail(true); }}>查看详情</Button>}
         </section>
         {split && <Divider name="中栏宽度" controls="panel-list" value={list} min={240} max={listMax} reset={() => adjust(1, defaults[1])} change={n => adjust(1, n)} />}
         <section className="detail-panel" aria-labelledby="detail-title" hidden={!split && !detail}>
-          {!split && <Button variant="outline" onClick={() => { setDetail(false); requestAnimationFrame(() => detailButton.current?.focus()); }}><ArrowLeft size={16} aria-hidden />返回列表</Button>}
+          {!split && <Button variant="outline" onClick={() => { setDetail(false); requestAnimationFrame(() => (detailButton.current?.isConnected ? detailButton.current : compactTrigger.current)?.focus()); }}><ArrowLeft size={16} aria-hidden />返回列表</Button>}
           <h2 ref={detailTitle} id="detail-title" tabIndex={-1}>{page}详情</h2>
-          <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
+          {page === '文件变更' && repos.repo ? <DiffPanel key={`${repos.repo.repoId}:${selectedFile?.fileId ?? ''}`} file={selectedFile ?? null} repoId={repos.repo.repoId} revision={localStatus.snapshot?.repository.generation ?? 0} /> : <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
             <Button disabled={opening} variant="outline" onClick={() => void probeEditor()}>加载编辑器</Button>
-          </div>
+          </div>}
         </section>
       </main>
     </div>

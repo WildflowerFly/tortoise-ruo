@@ -39,6 +39,8 @@ Git CLI / 文件系统 / 系统凭据管理器与 SSH agent
 | `Repository` / `RepoSnapshot` | `repoId`、展示路径、工作树、Git 目录、共享 Git 目录、`generation`、`HeadState`（分支、detached、unborn）、操作状态、Remote 摘要。`repoId` 对工作树唯一，共享目录用于引用写入互斥 |
 | `FileEntry` | `fileId`、显示路径、旧路径、Index 状态、Worktree 状态、Diff 域、分类、可空的新增／删除行数。同一路径可在两个列表拥有不同条目。`fileId` 映射后端原生路径，展示字符串不用于执行路径操作 |
 | `DiffRequest` / `DiffResult` | `repoId`、`fileId`、区分联合类型 `DiffSource`、`snapshotId`。结果返回比较标签及实际端点、旧新内容或摘要、语言提示、文件类别、统计、可操作的 `hunkId` 与行范围 |
+
+本地 `get_diff` 当前接受 `staged`（HEAD → Index）和 `worktree`（Index → 工作区）来源，其他来源待对应里程碑接入。首次读取的 `snapshotId` 为空，服务端返回绑定仓库、文件、世代和端点内容的快照 ID；重复读取携带 ID 时，变化返回 `SnapshotExpired`。不可预览类型返回摘要，Hunk 及写入能力由下一项交付。
 | `Commit` / `BranchRef` | OID（不假设固定长度）、父提交、作者与提交时间、引用位置；分支使用完整引用名、尖端 OID、上游及可空的 Ahead / Behind |
 | `Remote` / `RemoteBranch` | 名称、脱敏的 Fetch/Push URL、默认标记、最近联系状态及时间。远程分支返回完整源引用、已知 OID、跟踪引用及数据时间，区分本地缓存与在线结果 |
 | `OperationPlan` / `MergePreview` | `planId`、源／目标引用及固定 OID、工作树状态、策略、共同祖先、变更统计、潜在冲突及能力限制。预览计划有时效，执行前重新验证 |

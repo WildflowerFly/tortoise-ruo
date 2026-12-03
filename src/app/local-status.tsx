@@ -50,9 +50,9 @@ export function useLocalStatus(repoId: RepoId | undefined) {
   return { snapshot: current?.snapshot, error: current?.error, refresh: () => trigger.current() };
 }
 
-function FileSection({ title, section, staged, query, filter, blocked, change, open }: {
+function FileSection({ title, section, staged, query, filter, blocked, change, open, select }: {
   title: string; section: StatusSection; staged: boolean; query: string; filter: string; blocked: boolean;
-  change: (action: FileAction, files: FileEntry[]) => void; open: (file: FileEntry, reveal: boolean) => void;
+  change: (action: FileAction, files: FileEntry[]) => void; open: (file: FileEntry, reveal: boolean) => void; select: (file: FileEntry) => void;
 }) {
   const action = staged ? 'unstage' : 'stage';
   const label = staged ? '取消暂存' : '暂存';
@@ -68,7 +68,7 @@ function FileSection({ title, section, staged, query, filter, blocked, change, o
     {visible.length === 0 ? <p className="muted">{section.files.length ? '没有符合筛选的文件' : '没有变更'}</p> : <ul className="status-files">
       {visible.map(file => <li key={file.fileId}>
         <code>{status(file)}</code>
-        <span title={file.displayPath}>{file.oldPath ? `${file.oldPath} → ` : ''}{file.displayPath}</span>
+        <button type="button" className="show-diff" title={file.displayPath} aria-label={`${title}差异 ${file.displayPath}`} onClick={() => select(file)}>{file.oldPath ? `${file.oldPath} → ` : ''}{file.displayPath}</button>
         {file.additions !== null && <small>+{file.additions} / −{file.deletions}</small>}
         <div className="file-actions">
           <button type="button" disabled={blocked || !eligible(file)} aria-label={`${label} ${file.displayPath}`} onClick={() => change(action, [file])}>{label}</button>
@@ -81,7 +81,7 @@ function FileSection({ title, section, staged, query, filter, blocked, change, o
   </section>;
 }
 
-export function LocalStatusPanel({ snapshot, error, refresh }: { snapshot?: LocalStatus; error?: boolean; refresh: () => void }) {
+export function LocalStatusPanel({ snapshot, error, refresh, select }: { snapshot?: LocalStatus; error?: boolean; refresh: () => void; select: (file: FileEntry) => void }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
@@ -111,7 +111,7 @@ export function LocalStatusPanel({ snapshot, error, refresh }: { snapshot?: Loca
     if (!snapshot || !pending || blocked || pending.generation !== snapshot.repository.generation) return;
     void run(() => ipc.changeFiles({ repoId: snapshot.repository.repoId, generation: pending.generation, action: 'discard', fileIds: [pending.file.fileId], confirmed: true }), true);
   }
-  const common = { query: query.trim(), filter, blocked, change, open };
+  const common = { query: query.trim(), filter, blocked, change, open, select };
   return <div className="card"><h2>文件变更</h2>
     {error && <p role="alert" className="negative">读取文件状态失败。{snapshot && '下方为上次读取结果。'}请尝试刷新。</p>}
     {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'negative' : undefined}>{message.text}</p>}

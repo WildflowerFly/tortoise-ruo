@@ -5,10 +5,12 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, ChangeFiles, ErrorCode, GitInstallation, GitSettings, LocalStatus,
-        OpenRepository, RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
+        AppError, ChangeFiles, DiffRequest, DiffResult, ErrorCode, GitInstallation, GitSettings,
+        LocalStatus, OpenRepository, RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey,
+        TaskProgress,
     },
     infra::{
+        diff::local_diff,
         file_actions::{change_files, locate_file},
         git::{GitRunner, MIN_GIT},
         preferences::Preferences,
@@ -217,6 +219,23 @@ pub async fn get_local_status(
         })
         .await
         .map_err(|error: AppError| error.for_repo(&repo_id))
+}
+
+#[tauri::command]
+pub async fn get_diff(
+    state: State<'_, DesktopState>,
+    request: DiffRequest,
+) -> Result<DiffResult, AppError> {
+    let repo_id = request.repo_id.clone();
+    state
+        .operations
+        .with_read(async {
+            let repo = state.repos.get(&repo_id)?;
+            let git = configured_git(&state.preferences).await?;
+            local_diff(&git, &state.repos, &repo, request).await
+        })
+        .await
+        .map_err(|error| error.for_repo(&repo_id))
 }
 
 #[tauri::command]
