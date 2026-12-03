@@ -6,13 +6,14 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 use crate::{
     domain::dto::{
         AppError, ChangeFiles, DiffRequest, DiffResult, ErrorCode, GitInstallation, GitSettings,
-        LocalStatus, OpenRepository, RecentRepository, RepoDomain, RepoId, RepoSnapshot, TaskKey,
-        TaskProgress,
+        HunkChange, LocalStatus, OpenRepository, RecentRepository, RepoDomain, RepoId,
+        RepoSnapshot, TaskKey, TaskProgress,
     },
     infra::{
         diff::local_diff,
         file_actions::{change_files, locate_file},
         git::{GitRunner, MIN_GIT},
+        hunks::update_hunks,
         preferences::Preferences,
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler, WriteScope},
@@ -279,8 +280,33 @@ pub async fn change_local_files(
     state: State<'_, DesktopState>,
     request: ChangeFiles,
 ) -> Result<(), AppError> {
-    let state = state.inner().clone();
-    let repo = state.repos.get(&request.repo_id)?;
+    local_write(app, state.inner().clone(), LocalWrite::Files(request)).await
+}
+
+#[tauri::command]
+pub async fn change_local_hunks(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    change: HunkChange,
+) -> Result<(), AppError> {
+    local_write(app, state.inner().clone(), LocalWrite::Hunks(change)).await
+}
+
+enum LocalWrite {
+    Files(ChangeFiles),
+    Hunks(HunkChange),
+}
+
+async fn local_write(
+    app: AppHandle,
+    state: DesktopState,
+    request: LocalWrite,
+) -> Result<(), AppError> {
+    let repo_id = match &request {
+        LocalWrite::Files(change) => &change.repo_id,
+        LocalWrite::Hunks(change) => &change.request.repo_id,
+    };
+    let repo = state.repos.get(repo_id)?;
     let key = state.operations.enqueue(&repo)?;
     tauri::async_runtime::spawn(async move {
         let scheduler = state.operations.clone();
@@ -288,10 +314,19 @@ pub async fn change_local_files(
             .run_write(&key, &repo, WriteScope::Worktree, || async {
                 let result = async {
                     let git = configured_git(&state.preferences).await?;
-                    change_files(&git, &state.repos, &repo, &request).await
+                    match &request {
+                        LocalWrite::Files(change) => {
+                            change_files(&git, &state.repos, &repo, change).await
+                        }
+                        LocalWrite::Hunks(change) => {
+                            update_hunks(&git, &state.repos, &repo, change).await
+                        }
+                    }
                 }
                 .await;
-                if let Ok(event) = state.repos.invalidate(&repo.id, vec![RepoDomain::Status]) {
+                let event = (result.is_ok() || matches!(request, LocalWrite::Files(_)))
+                    .then(|| state.repos.invalidate(&repo.id, vec![RepoDomain::Status]));
+                if let Some(Ok(event)) = event {
                     let _ = app.emit_to("main", "repo-invalidated", event);
                 }
                 match result {

@@ -40,7 +40,7 @@ Git CLI / 文件系统 / 系统凭据管理器与 SSH agent
 | `FileEntry` | `fileId`、显示路径、旧路径、Index 状态、Worktree 状态、Diff 域、分类、可空的新增／删除行数。同一路径可在两个列表拥有不同条目。`fileId` 映射后端原生路径，展示字符串不用于执行路径操作 |
 | `DiffRequest` / `DiffResult` | `repoId`、`fileId`、区分联合类型 `DiffSource`、`snapshotId`。结果返回比较标签及实际端点、旧新内容或摘要、语言提示、文件类别、统计、可操作的 `hunkId` 与行范围 |
 
-本地 `get_diff` 当前接受 `staged`（HEAD → Index）和 `worktree`（Index → 工作区）来源，其他来源待对应里程碑接入。首次读取的 `snapshotId` 为空，服务端返回绑定仓库、文件、世代和端点内容的快照 ID；重复读取携带 ID 时，变化返回 `SnapshotExpired`。不可预览类型返回摘要，Hunk 及写入能力由下一项交付。
+本地 `get_diff` 当前接受 `staged`（HEAD → Index）和 `worktree`（Index → 工作区）来源，其他来源待对应里程碑接入。首次读取的 `snapshotId` 为空，服务端返回绑定仓库、文件、世代和端点内容的快照 ID；重复读取携带 ID 时，变化返回 `SnapshotExpired`。不可预览类型返回摘要。`change_local_hunks` 接受原 Diff 请求及所选 `hunkIds`，通过统一工作树写入队列更新 Index。
 | `Commit` / `BranchRef` | OID（不假设固定长度）、父提交、作者与提交时间、引用位置；分支使用完整引用名、尖端 OID、上游及可空的 Ahead / Behind |
 | `Remote` / `RemoteBranch` | 名称、脱敏的 Fetch/Push URL、默认标记、最近联系状态及时间。远程分支返回完整源引用、已知 OID、跟踪引用及数据时间，区分本地缓存与在线结果 |
 | `OperationPlan` / `MergePreview` | `planId`、源／目标引用及固定 OID、工作树状态、策略、共同祖先、变更统计、潜在冲突及能力限制。预览计划有时效，执行前重新验证 |
@@ -88,7 +88,7 @@ TypeScript DTO 由 Rust 导出，使用 `cargo run --manifest-path src-tauri/Car
 - 以 `git status --porcelain=v2 -z` 解析 XY、重命名及冲突。分别用工作区和暂存区的 `git diff --numstat -z` 补统计，未跟踪文本按读取得到的内容计算。二进制和超限统计可空。提交端点差异使用对应树的 `--name-status -z` 和 `--numstat -z`，同一个 rename 策略贯穿列表、统计与详情。
 - 工作区 Diff 取 Index 与工作区版本，暂存区 Diff 取 HEAD 与 Index。树版本使用 Git blob 读取，工作区内容由受控文件服务读取，适配 symlink、submodule、二进制与无法解码的路径或内容。Git Diff 禁用外部 Diff 和 textconv，并独立处理文件末尾无换行、CRLF 与过滤器造成的表示差异。Monaco 的展示结果不作为补丁来源。
 - 单文件或全部暂存使用经过校验的路径范围，覆盖删除与重命名。重命名的文件级操作在需要时同时处理旧、新路径。取消暂存只动 Index，区分普通 HEAD 与 unborn HEAD；未跟踪文件、Index 中不存在的路径和冲突状态单独判定。丢弃默认恢复工作区至 Index，不修改已暂存内容。删除未跟踪文件只操作已确认的单个文件，不递归清理整个仓库。`change_local_files({ repoId, generation, action, fileIds, confirmed })` 在工作树写锁内检查世代和当前 Git 状态，从对应区域重查不透明文件 ID；使用 NUL 分隔的字面路径输入，批量操作不按前端筛选缩小范围。丢弃只接收一个明确确认的 ID；不从符号链接父目录删除文件。`open_local_file(repoId, fileId, reveal)` 不接收任意路径，打开仅支持常见文本扩展名，定位与打开均不跟随链接。
-- Hunk 仅处理可稳定映射的普通文本内容变更。以 Git 生成的原始统一补丁及文件头为准，`hunkId` 绑定比较域、路径、补丁内容和该侧快照。操作前重新生成并比对，再以 `git apply --cached --check` 验证候选补丁；暂存应用该补丁，取消暂存对 Index 逆向应用该补丁。使用当前索引上下文生成和验证逆向补丁，失效则刷新，不采用模糊定位。二进制、未跟踪文件、改名组合、权限、子模块、冲突及无法无损映射的变更回退到文件级操作。验收覆盖同一文件同时 staged/unstaged、相邻 Hunk、CRLF 与外部改写。
+- Hunk 仅处理可稳定映射的普通文本内容变更。`hunkId` 绑定比较域、原始路径、两个端点的内容快照及精确行范围。实现使用 `index.lock` 下的精确字节重建，而非可能偏移匹配的补丁：重读并匹配快照和 Index 对象 ID，按选择将字节范围替换到暂存端点，用 Git 的 `hash-object` 与 `update-index` 验证并写入临时 Index，末次确认快照后原子替换正式 Index；保留 Index 里的文件模式和未选内容，不写入工作树。锁拒绝其它 Git 写入，不能阻止外部编辑器在末次检查后改写文件；失败可能留下不可达 blob。二进制、未跟踪、改名、子模块、冲突、稀疏检出及需要内容过滤的文件回退到文件级操作。验收覆盖同一文件同时 staged/unstaged、相邻 Hunk、CRLF 与外部改写。
 - 提交前后端均校验摘要、暂存项和仓库状态，消息通过标准输入交给 Git 保留多行。Amend 有独立确认，不要求为纯消息修改制造暂存变更；仓库必须有 HEAD，整合流程期间禁用。保留 Git 身份检查和钩子行为，失败不清空草稿。成功后重新读取状态及历史。
 
 ### 4.3 提交图谱与分支

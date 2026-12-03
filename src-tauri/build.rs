@@ -15,6 +15,7 @@ fn main() {
             "get_repository_status",
             "get_local_status",
             "get_diff",
+            "change_local_hunks",
             "change_local_files",
             "open_local_file",
             "start_repository_probe",

@@ -1,7 +1,10 @@
+use similar::{capture_diff_slices_deadline, group_diff_ops, Algorithm, DiffOp, DiffTag};
 use std::{
     ffi::OsString,
     io::Read,
+    ops::Range,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
@@ -35,8 +38,22 @@ pub async fn local_diff(
     git: &GitRunner,
     registry: &RepoRegistry,
     repo: &Repository,
-    mut request: DiffRequest,
+    request: DiffRequest,
 ) -> Result<DiffResult, AppError> {
+    Ok(load_local_diff(git, registry, repo, request).await?.result)
+}
+
+pub(super) struct LocalDiffData {
+    pub result: DiffResult,
+    pub path: Vec<u8>,
+}
+
+pub(super) async fn load_local_diff(
+    git: &GitRunner,
+    registry: &RepoRegistry,
+    repo: &Repository,
+    mut request: DiffRequest,
+) -> Result<LocalDiffData, AppError> {
     let staged = match request.source {
         DiffSource::Staged => true,
         DiffSource::Worktree => false,
@@ -167,6 +184,56 @@ pub async fn local_diff(
         FileCategory::Unsupported => "冲突或不支持的文件类型不加载普通 Diff。".into(),
     };
     let text = matches!(category, FileCategory::Text);
+    let groups = if text
+        && previous.is_none()
+        && (if staged {
+            &entry.index_status
+        } else {
+            &entry.worktree_status
+        }) == "M"
+    {
+        match (left.bytes.as_deref(), right.bytes.as_deref()) {
+            (Some(old), Some(new)) => group_diff_ops(
+                capture_diff_slices_deadline(
+                    Algorithm::Patience,
+                    &lines(old),
+                    &lines(new),
+                    Some(Instant::now() + Duration::from_millis(120)),
+                ),
+                3,
+            ),
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    let hunks = groups
+        .iter()
+        .map(|group| {
+            let old = span(group, DiffOp::old_range);
+            let new = span(group, DiffOp::new_range);
+            crate::domain::dto::DiffHunk {
+                hunk_id: format!(
+                    "{}:{}:{}:{}:{}",
+                    request.snapshot_id, old.start, old.end, new.start, new.end
+                ),
+                old_start: (old.start + 1) as u32,
+                old_count: old.len() as u32,
+                new_start: (new.start + 1) as u32,
+                new_count: new.len() as u32,
+            }
+        })
+        .collect();
+    let (additions, deletions) = groups
+        .iter()
+        .flatten()
+        .filter(|op| op.tag() != DiffTag::Equal)
+        .fold((0, 0), |(add, del), op| {
+            (
+                add + op.new_range().len() as u32,
+                del + op.old_range().len() as u32,
+            )
+        });
     let endpoint = |label: &str, side: Side| DiffEndpoint {
         label: label.into(),
         oid: side.oid,
@@ -197,17 +264,32 @@ pub async fn local_diff(
             }
             .to_owned()
         });
-    Ok(DiffResult {
-        request,
-        old: endpoint(lhs, left),
-        new: endpoint(rhs, right),
-        category,
-        summary: Some(summary),
-        language,
-        hunks: vec![],
-        additions: None,
-        deletions: None,
+    Ok(LocalDiffData {
+        path: path.to_vec(),
+        result: DiffResult {
+            request,
+            old: endpoint(lhs, left),
+            new: endpoint(rhs, right),
+            category,
+            summary: Some(summary),
+            language,
+            hunks,
+            additions: text
+                .then_some(additions)
+                .filter(|_| additions + deletions > 0),
+            deletions: text
+                .then_some(deletions)
+                .filter(|_| additions + deletions > 0),
+        },
     })
+}
+
+pub(super) fn lines(content: &[u8]) -> Vec<&[u8]> {
+    content.split_inclusive(|byte| *byte == b'\n').collect()
+}
+fn span(group: &[DiffOp], range: impl Fn(&DiffOp) -> Range<usize>) -> Range<usize> {
+    range(group.first().expect("nonempty group")).start
+        ..range(group.last().expect("nonempty group")).end
 }
 
 enum Location<'a> {

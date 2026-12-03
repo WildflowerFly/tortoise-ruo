@@ -217,7 +217,7 @@ export function App() {
         <section className="detail-panel" aria-labelledby="detail-title" hidden={!split && !detail}>
           {!split && <Button variant="outline" onClick={() => { setDetail(false); requestAnimationFrame(() => (detailButton.current?.isConnected ? detailButton.current : compactTrigger.current)?.focus()); }}><ArrowLeft size={16} aria-hidden />返回列表</Button>}
           <h2 ref={detailTitle} id="detail-title" tabIndex={-1}>{page}详情</h2>
-          {page === '文件变更' && repos.repo ? <DiffPanel key={`${repos.repo.repoId}:${selectedFile?.fileId ?? ''}`} file={selectedFile ?? null} repoId={repos.repo.repoId} revision={localStatus.snapshot?.repository.generation ?? 0} /> : <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
+          {page === '文件变更' && repos.repo ? <DiffPanel key={`${repos.repo.repoId}:${selectedFile?.fileId ?? ''}`} file={selectedFile ?? null} repoId={repos.repo.repoId} revision={localStatus.snapshot?.repository.generation ?? 0} refresh={localStatus.refresh} /> : <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
             <Button disabled={opening} variant="outline" onClick={() => void probeEditor()}>加载编辑器</Button>
           </div>}
         </section>

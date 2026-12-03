@@ -296,6 +296,13 @@ pub struct DiffRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct HunkChange {
+    pub request: DiffRequest,
+    pub hunk_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct DiffEndpoint {
     pub label: String,
     pub oid: Option<String>,
@@ -537,6 +544,7 @@ pub fn typescript_contract() -> String {
         ComparisonMode,
         DiffSource,
         DiffRequest,
+        HunkChange,
         DiffEndpoint,
         DiffHunk,
         DiffResult,

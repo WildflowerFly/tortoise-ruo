@@ -48,6 +48,8 @@ export type DiffSource = { "kind": "worktree" } | { "kind": "staged" } | { "kind
 
 export type DiffRequest = { repoId: RepoId, fileId: string, source: DiffSource, snapshotId: string, };
 
+export type HunkChange = { request: DiffRequest, hunkIds: Array<string>, };
+
 export type DiffEndpoint = { label: string, oid: string | null, content: string | null, };
 
 export type DiffHunk = { hunkId: string, oldStart: number, oldCount: number, newStart: number, newCount: number, };

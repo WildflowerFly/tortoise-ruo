@@ -31,8 +31,9 @@ test('repository form confirms trust, keeps the active repository on failed swit
             if (args?.request?.source?.kind !== 'worktree') throw new Error('Wrong Diff source');
             const context = Array.from({ length: 48 }, (_, n) => `common ${n}`).join('\n');
             return { request: { ...args.request, snapshotId: 's1' }, old: { label: '暂存区', content: `${context}\nold` },
-              new: { label: '工作区', content: `${context}\nnew` }, category: 'text', summary: '工作区：末尾无换行', language: 'plaintext' };
+              new: { label: '工作区', content: `${context}\nnew` }, category: 'text', summary: '工作区：末尾无换行', language: 'plaintext', hunks: [{ hunkId: 'h1', oldStart: 49, oldCount: 1, newStart: 49, newCount: 1 }] };
           }
+          case 'change_local_hunks': throw { code: 'snapshotExpired' };
           case 'change_local_files': {
             if (args?.request?.action !== 'discard' || !args.request.confirmed || args.request.fileIds?.join(',') !== 'file') throw new Error('Invalid discard');
             discarded = true;
@@ -88,6 +89,11 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await expect(page.getByRole('button', { name: '折叠未变化行' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '查找', exact: true }).click();
   await expect(viewer.locator('.find-widget.visible')).toBeVisible();
+  await expect(page.getByRole('button', { name: '暂存所选块' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /块 1/ }).check();
+  await page.getByRole('button', { name: '暂存所选块' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '已经过期' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '暂存所选块' })).toBeDisabled();
   const discard = page.getByRole('button', { name: '丢弃 example.txt' });
   await discard.click();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
