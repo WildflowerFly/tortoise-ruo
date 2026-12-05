@@ -146,7 +146,7 @@ pub enum HeadState {
     Detached { oid: String },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum OperationKind {
     Idle,
@@ -296,6 +296,27 @@ pub enum FileCategory {
 pub enum ComparisonMode {
     MergeBase,
     Snapshots,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeWrite {
+    pub repo_id: RepoId,
+    pub generation: u32,
+    pub base: String,
+    pub base_oid: String,
+    pub source: String,
+    pub source_oid: String,
+    pub strategy: MergeStrategy,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeStrategy {
+    FastForwardOnly,
+    AllowFastForward,
+    MergeCommit,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -745,6 +766,8 @@ pub fn typescript_contract() -> String {
         FileEntry,
         FileCategory,
         ComparisonMode,
+        MergeStrategy,
+        MergeWrite,
         BranchComparisonRequest,
         BranchComparison,
         DiffSource,

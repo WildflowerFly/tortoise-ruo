@@ -43,6 +43,7 @@ fn main() {
             commands::revert_commit,
             commands::compare_branches,
             commands::preview_branch_merge,
+            commands::execute_branch_merge,
             commands::get_comparison_refs,
             commands::change_local_hunks,
             commands::commit_changes,

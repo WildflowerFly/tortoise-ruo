@@ -6,6 +6,7 @@ pub mod file_actions;
 pub mod git;
 pub mod history;
 pub mod hunks;
+pub mod merge;
 pub mod preferences;
 pub mod preview;
 pub mod remotes;

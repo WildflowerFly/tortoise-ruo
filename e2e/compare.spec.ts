@@ -17,14 +17,21 @@ test('comparison swaps pinned endpoints and invalidates the file selection', asy
         case 'get_local_status': return { repository, worktree: section, staged: section };
         case 'get_comparison_refs': return [main, peer];
         case 'compare_branches': {
+          const same = args?.request.base === main && args.request.compare === main;
           const swapped = args?.request.base === peer && args.request.compare === main;
-          const left = swapped ? b : a, right = swapped ? a : b;
-          return { snapshotId: left, baseOid: left, compareOid: right, leftOid: left, mode: 'snapshots', mergeBases: swapped ? [a] : [], baseOnly: swapped ? 2 : 1, compareOnly: swapped ? 1 : 2,
+          const left = swapped ? b : a, right = swapped || same ? a : b;
+          return { snapshotId: left, baseOid: left, compareOid: right, leftOid: left, mode: 'snapshots', mergeBases: swapped || same ? [a] : [], baseOnly: swapped ? 2 : 1, compareOnly: swapped ? 1 : 2,
             baseCommits: [left], compareCommits: [right], changes: { ...section, files: [{ fileId: 'binary', displayPath: '文件.bin', source: { kind: 'commits', base: left, compare: right }, indexStatus: 'M', additions: null }], unknownCount: 1 } };
         }
         case 'preview_branch_merge': {
+          if (args?.baseOid === a && args.compareOid === a) return { changedFiles: 0, changedPaths: [], additions: 0, deletions: 0, conflictPaths: [], limitation: null };
           if (args?.baseOid !== b || args.compareOid !== a) throw new Error('unexpected preview endpoints');
           return { changedFiles: null, changedPaths: [], additions: null, deletions: null, conflictPaths: ['冲突.txt'], limitation: null };
+        }
+        case 'execute_branch_merge': {
+          const request = args?.request as unknown as { base: string; source: string; baseOid: string; sourceOid: string; strategy: string; generation: number; confirmed: boolean };
+          if (request?.base !== main || request.source !== main || request.baseOid !== a || request.sourceOid !== a || request.strategy !== 'mergeCommit' || request.generation !== 1 || !request.confirmed) throw new Error('unexpected merge plan');
+          return;
         }
         case 'get_diff': {
           if (args?.request.snapshotId !== a) throw new Error('unexpected snapshot');
@@ -54,4 +61,15 @@ test('comparison swaps pinned endpoints and invalidates the file selection', asy
   await expect(page.getByRole('region', { name: '合并预览结果' }).getByText('冲突.txt')).toBeVisible();
   await page.getByRole('button', { name: '提交视角' }).click();
   await expect(page.getByRole('region', { name: '基准独有提交' }).getByText('b'.repeat(12))).toBeVisible();
+  await expect(page.getByRole('button', { name: '执行合并' })).toBeDisabled();
+  await page.getByLabel('基准分支').selectOption('refs/heads/main');
+  await page.getByRole('button', { name: '比较', exact: true }).click();
+  await page.getByRole('button', { name: '预览合并' }).click();
+  await page.getByLabel('合并策略').selectOption('mergeCommit');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: '执行合并' }).click();
+  await expect(page.getByRole('button', { name: '执行合并' })).toBeEnabled();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '执行合并' }).click();
+  await expect(page.getByText('已完成合并；请重新比较以查看结果。')).toBeVisible();
 });

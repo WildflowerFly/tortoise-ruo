@@ -50,6 +50,10 @@ export type FileCategory = "text" | "binary" | "submodule" | "symlink" | "tooLar
 
 export type ComparisonMode = "mergeBase" | "snapshots";
 
+export type MergeStrategy = "fastForwardOnly" | "allowFastForward" | "mergeCommit";
+
+export type MergeWrite = { repoId: RepoId, generation: number, base: string, baseOid: string, source: string, sourceOid: string, strategy: MergeStrategy, confirmed: boolean, };
+
 export type BranchComparisonRequest = { repoId: RepoId, base: string, compare: string, mode: ComparisonMode, };
 
 export type BranchComparison = { snapshotId: string, baseOid: string, compareOid: string, leftOid: string, mode: ComparisonMode, mergeBases: Array<string>, baseOnly: number, compareOnly: number, baseCommits: Array<string>, compareCommits: Array<string>, changes: StatusSection, };

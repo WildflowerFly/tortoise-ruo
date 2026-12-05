@@ -8,7 +8,7 @@
     "allow-shell-ready", "allow-check-git-installation", "allow-open-repository",
     "allow-get-commit-history", "allow-get-commit-detail", "allow-compare-commits", "allow-checkout-commit", "allow-revert-commit",
     "allow-get-local-branches", "allow-edit-local-branch",
-    "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-get-diff", "allow-compare-branches", "allow-preview-branch-merge", "allow-get-comparison-refs", "allow-change-local-hunks", "allow-change-local-files", "allow-open-local-file", "allow-start-repository-probe",
+    "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-get-diff", "allow-compare-branches", "allow-preview-branch-merge", "allow-execute-branch-merge", "allow-get-comparison-refs", "allow-change-local-hunks", "allow-change-local-files", "allow-open-local-file", "allow-start-repository-probe",
     "allow-commit-changes", "allow-amend-commit",
     "allow-start-remote-fetch",
     "allow-query-remote-branches",

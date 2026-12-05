@@ -24,6 +24,7 @@ fn main() {
             "revert_commit",
             "compare_branches",
             "preview_branch_merge",
+            "execute_branch_merge",
             "get_comparison_refs",
             "change_local_hunks",
             "commit_changes",

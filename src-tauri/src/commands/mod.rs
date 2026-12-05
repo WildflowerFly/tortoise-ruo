@@ -393,7 +393,17 @@ pub async fn edit_local_branch(
     reference_write(app, state.inner().clone(), ReferenceWrite::Branch(request)).await
 }
 
+#[tauri::command]
+pub async fn execute_branch_merge(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: crate::domain::dto::MergeWrite,
+) -> Result<(), AppError> {
+    reference_write(app, state.inner().clone(), ReferenceWrite::Merge(request)).await
+}
+
 enum ReferenceWrite {
+    Merge(crate::domain::dto::MergeWrite),
     History(HistoryWrite, bool),
     Branch(BranchWrite),
 }
@@ -406,6 +416,7 @@ async fn reference_write(
     let repo = state.repos.get(match &request {
         ReferenceWrite::History(request, _) => &request.repo_id,
         ReferenceWrite::Branch(request) => &request.repo_id,
+        ReferenceWrite::Merge(request) => &request.repo_id,
     })?;
     let key = state.operations.enqueue(&repo)?;
     tauri::async_runtime::spawn(async move {
@@ -421,6 +432,23 @@ async fn reference_write(
                         }
                         ReferenceWrite::Branch(request) => {
                             branches::edit(&git, &state.repos, &repo, &request).await
+                        }
+                        ReferenceWrite::Merge(request) => {
+                            let storage = state.previews.as_deref().ok_or_else(|| {
+                                AppError::new(
+                                    ErrorCode::GitFailed,
+                                    "merge.previewCacheUnavailable",
+                                    false,
+                                )
+                            })?;
+                            crate::infra::merge::execute(
+                                storage,
+                                &git,
+                                &state.repos,
+                                &repo,
+                                &request,
+                            )
+                            .await
                         }
                     }
                 }
