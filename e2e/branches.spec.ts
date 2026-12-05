@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('local branch screen shows worktree occupancy and confirms pinned deletion', async ({ page }) => {
+test('local branch screen shows worktree occupancy and confirms pinned deletion', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const main = 'a'.repeat(40), topic = 'b'.repeat(40);
     const repo = { repoId: 'branches', worktree: '/repo', displayPath: '/repo', generation: 7, head: { kind: 'branch', reference: 'refs/heads/main', oid: main }, operation: { kind: 'idle', phase: null } };
@@ -46,6 +46,7 @@ test('local branch screen shows worktree occupancy and confirms pinned deletion'
   await expect(page.getByRole('button', { name: '删除 main' })).toBeDisabled();
   await page.getByRole('button', { name: '删除 topic' }).click();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('local-branch-delete.png') });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: '删除 topic' })).toBeFocused();
   await page.getByRole('button', { name: '删除 topic' }).click();

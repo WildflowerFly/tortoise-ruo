@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('history loads another page, compares two commits and warns before detaching HEAD', async ({ page }) => {
+test('history loads another page, compares two commits and warns before detaching HEAD', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const a = 'a'.repeat(40), b = 'b'.repeat(40);
     const head = { kind: 'branch', reference: 'refs/heads/main', oid: a };
@@ -46,6 +46,7 @@ test('history loads another page, compares two commits and warns before detachin
   await page.getByRole('button', { name: '检出提交' }).click();
   await expect(dialog.getByText(/detached HEAD/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('local-history-detach.png') });
   await dialog.getByRole('button', { name: '确认', exact: true }).click();
   await expect(page.getByText('已检出提交，HEAD 已分离。')).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('repository form confirms trust, keeps the active repository on failed switch, and removes only recents', async ({ page }) => {
+test('repository form confirms trust, keeps the active repository on failed switch, and removes only recents', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const path = '/dev/仓库 有空格';
     let recent: { path: string; lastOpenedAt: string }[] = [];
@@ -84,6 +84,7 @@ test('repository form confirms trust, keeps the active repository on failed swit
   await page.getByLabel('状态', { exact: true }).selectOption('');
   await page.getByRole('button', { name: '工作区差异 example.txt' }).click();
   await expect(page.getByRole('heading', { name: '比较端点：暂存区 → 工作区' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('local-file-diff.png') });
   const viewer = page.locator('.diff-editor');
   await expect(viewer.locator('.monaco-diff-editor')).toBeVisible();
   await page.getByRole('button', { name: '下一处差异' }).click();

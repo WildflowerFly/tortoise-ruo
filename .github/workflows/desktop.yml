@@ -32,6 +32,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Install browser for UI acceptance
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - name: Run browser UI acceptance
+        if: runner.os == 'Linux'
+        run: npm run test:ui
+      - name: Keep UI acceptance screenshots
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-workflow-ui
+          path: test-results/**/*.png
+          if-no-files-found: ignore
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
