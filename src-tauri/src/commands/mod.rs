@@ -616,6 +616,45 @@ pub async fn edit_remote(
 }
 
 #[tauri::command]
+pub fn start_remote_fetch(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    remote: String,
+    source: Option<String>,
+) -> Result<TaskKey, AppError> {
+    let state = state.inner().clone();
+    let repo = state.repos.get(&repo_id)?;
+    let key = state.operations.enqueue(&repo)?;
+    let running = key.clone();
+    tauri::async_runtime::spawn(async move {
+        state
+            .operations
+            .run_write(&running, &repo, WriteScope::SharedRefs, || async {
+                let result = async {
+                    state.repos.get(&repo.id)?;
+                    let git = configured_git(&state.preferences).await?;
+                    tracking::fetch(&git, &repo, &remote, source.as_deref()).await
+                }
+                .await;
+                if let Ok(event) = state
+                    .repos
+                    .invalidate(&repo.id, vec![RepoDomain::Remotes, RepoDomain::Refs])
+                {
+                    let _ = app.emit_to("main", "repo-invalidated", event);
+                }
+                match result {
+                    Ok(()) => Outcome::Success,
+                    Err(error) if error.code == ErrorCode::UnknownResult => Outcome::Unknown(error),
+                    Err(error) => Outcome::Failure(error),
+                }
+            })
+            .await;
+    });
+    Ok(key)
+}
+
+#[tauri::command]
 pub async fn query_remote_branches(
     state: State<'_, DesktopState>,
     repo_id: RepoId,

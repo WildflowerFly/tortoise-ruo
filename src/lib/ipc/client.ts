@@ -4,6 +4,7 @@ import type { OnlineRemoteBranches, BranchWrite, LocalBranch, CommitComparison, 
 import type { BranchComparison, BranchComparisonRequest, CachedRemoteBranches, SetRemoteUpstream, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
+  startRemoteFetch: (repoId: RepoId, remote: string, source: string | null) => invoke<TaskKey>('start_remote_fetch', { repoId, remote, source }),
   queryRemoteBranches: (repoId: RepoId, remote: string) => invoke<OnlineRemoteBranches>('query_remote_branches', { repoId, remote }),
   remoteBranches: (repoId: RepoId, remote: string) => invoke<CachedRemoteBranches>('get_remote_branches', { repoId, remote }),
   setRemoteUpstream: (request: SetRemoteUpstream) => invoke<void>('set_remote_upstream', { request }),

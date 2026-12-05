@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ipc } from '@/lib/ipc/client';
 import type { CachedRemoteBranches, OnlineRemoteBranches, RemoteBranch, RepoId } from '@/lib/ipc/dto';
 
-export function RemoteBranches({ repoId, remote }: { repoId: RepoId; remote: string }) {
+export function RemoteBranches({ repoId, remote, refreshKey, fetchBranch }: { repoId: RepoId; remote: string; refreshKey: number; fetchBranch?: (reference: string) => void }) {
   const [snapshot, setSnapshot] = useState<CachedRemoteBranches>();
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
@@ -17,7 +17,7 @@ export function RemoteBranches({ repoId, remote }: { repoId: RepoId; remote: str
       if (active) { setSnapshot(undefined); setError('无法读取跟踪引用。此视图仅支持标准 Fetch 映射。'); }
     });
     return () => { active = false; };
-  }, [repoId, remote, reload]);
+  }, [repoId, remote, reload, refreshKey]);
   async function setUpstream(target: RemoteBranch) {
     const branch = snapshot?.tracking.branch;
     if (!branch || !target.source.oid || busy) return;
@@ -70,7 +70,8 @@ export function RemoteBranches({ repoId, remote }: { repoId: RepoId; remote: str
         <p>在线查询时间：{new Date(Number(online.observedAt)).toLocaleString()}</p>
         {!onlineRows?.length && <p>没有匹配的在线分支。</p>}
         <ul>{onlineRows?.map(branch => <li key={branch.source.reference}>
-          <code>{branch.source.reference}</code> <code title={branch.source.oid ?? undefined}>{branch.source.oid?.slice(0, 12)}</code>
+          <code>{branch.source.reference}</code> <code title={branch.source.oid ?? undefined}>{branch.source.oid?.slice(0, 12)}</code>{' '}
+          <button type="button" disabled={!fetchBranch || branch.source.reference === 'refs/heads/HEAD'} onClick={() => fetchBranch?.(branch.source.reference)}>Fetch {branch.source.reference}</button>
         </li>)}</ul>
       </>}
     </section>

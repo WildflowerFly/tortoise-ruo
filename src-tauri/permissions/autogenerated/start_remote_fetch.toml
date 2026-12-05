@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-remote-fetch"
+description = "Enables the start_remote_fetch command without any pre-configured scope."
+commands.allow = ["start_remote_fetch"]
+
+[[permission]]
+identifier = "deny-start-remote-fetch"
+description = "Denies the start_remote_fetch command without any pre-configured scope."
+commands.deny = ["start_remote_fetch"]

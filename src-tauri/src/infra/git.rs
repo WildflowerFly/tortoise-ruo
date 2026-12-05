@@ -289,6 +289,47 @@ impl GitRunner {
         .await
     }
 
+    pub(super) async fn fetch_objects(
+        &self,
+        cwd: &Path,
+        name: &str,
+        transport: Transport,
+        tips: &[&str],
+    ) -> Result<GitOutput, GitError> {
+        let upload_pack = format!("remote.{name}.uploadpack=git-upload-pack");
+        let mut args = vec![
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            &upload_pack,
+            "fetch",
+            "--atomic",
+            "--no-tags",
+            "--no-prune",
+            "--no-prune-tags",
+            "--no-recurse-submodules",
+            "--no-write-fetch-head",
+            "--no-auto-maintenance",
+            "--no-write-commit-graph",
+            "--refmap=",
+            "--",
+            name,
+        ];
+        args.extend_from_slice(tips);
+        let args = args.into_iter().map(OsString::from).collect::<Vec<_>>();
+        execute(
+            &self.executable,
+            Some(cwd),
+            &args,
+            None,
+            None,
+            Execution::Contact(transport),
+        )
+        .await
+    }
+
     pub(super) async fn with_input(
         &self,
         cwd: &Path,

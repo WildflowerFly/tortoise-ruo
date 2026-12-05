@@ -8,7 +8,7 @@ test('remote configuration is local-only and removal requires displaying the imp
     let preferred = false;
     let upstream = false;
     const impact = { branches: ['main'], trackingRefs: ['refs/remotes/origin/main'], token: 'preview' };
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { name?: string; action?: { kind?: string; url?: string; impact?: { token?: string } }; branch?: string; reference?: string; expectedOid?: string } }) => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { remote?: string; source?: string | null; key?: { taskId: string }; request?: { name?: string; action?: { kind?: string; url?: string; impact?: { token?: string } }; branch?: string; reference?: string; expectedOid?: string } }) => {
       switch (command) {
         case 'get_settings': return { gitPath: null, initialBranch: 'main' };
         case 'check_git_installation': return { version: '2.43.0', minimumVersion: '2.43.0' };
@@ -25,6 +25,14 @@ test('remote configuration is local-only and removal requires displaying the imp
           tracking: { branch: 'main', canSetUpstream: true, upstream: upstream ? 'refs/remotes/origin/topic' : null, ahead: upstream ? 1 : null, behind: upstream ? 2 : null },
         };
         case 'query_remote_branches': return { observedAt: '1760000000000', branches: [{ remote: 'origin', source: { reference: 'refs/heads/server-only', oid: 'a'.repeat(40) }, tracking: null, online: true, observedAt: '1760000000000' }] };
+        case 'start_remote_fetch': {
+          if (args?.remote !== 'origin' || args.source !== 'refs/heads/server-only') throw new Error('Unexpected fetch');
+          return { taskId: 'fetch', repoId: 'repo' };
+        }
+        case 'get_task': {
+          if (args?.key?.taskId !== 'fetch') throw new Error('Unexpected operation');
+          return { taskId: 'fetch', repoId: 'repo', phase: 'succeeded', cancellable: false };
+        }
         case 'set_remote_upstream': {
           if (args?.request?.branch !== 'main' || args.request.reference !== 'refs/heads/topic' || args.request.expectedOid !== 'abc') throw new Error('Unexpected upstream');
           upstream = true; return;
@@ -67,13 +75,16 @@ test('remote configuration is local-only and removal requires displaying the imp
   await branches.getByRole('button', { name: '将当前分支的上游设为 refs/heads/topic' }).click();
   await expect(branches.getByText('1 / 2')).toBeVisible();
   const online = branches.getByRole('region', { name: '在线分支' });
-  await expect(online.getByText('refs/heads/server-only')).toHaveCount(0);
+  const onlineBranch = online.getByText('refs/heads/server-only', { exact: true });
+  await expect(onlineBranch).toHaveCount(0);
   await online.getByRole('button', { name: '查询在线分支' }).click();
-  await expect(online.getByText('refs/heads/server-only')).toBeVisible();
+  await expect(onlineBranch).toBeVisible();
   await branches.getByLabel('筛选远程分支').fill('server-only');
-  await expect(online.getByText('refs/heads/server-only')).toBeVisible();
+  await expect(onlineBranch).toBeVisible();
   await expect(branches.getByText('没有匹配的本地跟踪分支。')).toBeVisible();
   await expect(branches.getByText('1 / 2')).toBeVisible();
+  await online.getByRole('button', { name: 'Fetch refs/heads/server-only' }).click();
+  await expect(page.getByText('origin：已完成')).toBeVisible();
   await page.getByRole('button', { name: '移除远程' }).click();
   await expect(dialog.getByText('refs/remotes/origin/main')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
@@ -82,4 +93,58 @@ test('remote configuration is local-only and removal requires displaying the imp
   await page.getByRole('button', { name: '移除远程' }).click();
   await dialog.getByRole('button', { name: '确认移除' }).click();
   await expect(page.getByText('未配置远程仓库，不能同步。')).toBeVisible();
+});
+
+
+test('Refresh stays local; Fetch all reports partial completion and can cancel queued work', async ({ page }) => {
+  await page.addInitScript(() => {
+    const repo = { repoId: 'repo', worktree: '/local', displayPath: '/local', generation: 1,
+      head: { kind: 'unborn', reference: 'refs/heads/main' }, operation: { kind: 'idle', phase: null } };
+    const section = { files: [], additions: 0, deletions: 0, unknownCount: 0 };
+    let starts = 0;
+    let cancelled = false;
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { remote?: string; source?: string | null; key?: { taskId: string }; }) => {
+      switch (command) {
+        case 'get_settings': return { gitPath: null, initialBranch: 'main' };
+        case 'check_git_installation': return { version: '2.43.0', minimumVersion: '2.43.0' };
+        case 'get_recent_repositories': return [];
+        case 'shell_ready': return;
+        case 'open_repository': return repo;
+        case 'get_local_status': return { repository: repo, worktree: section, staged: section };
+        case 'get_remotes': return ['alpha', 'beta'].map(name => ({ name, fetchUrl: 'https://example.invalid/…', default: false, connection: 'unknown' }));
+        case 'get_remote_branches': return { branches: [], tracking: {} };
+        case 'start_remote_fetch': {
+          if (args?.source !== null) throw new Error('Expected all branches');
+          starts++;
+          return { taskId: starts + ':' + args.remote, repoId: 'repo' };
+        }
+        case 'get_task': {
+          const id = args?.key?.taskId;
+          if (id === '1:alpha') return { phase: 'succeeded', cancellable: false };
+          if (id === '2:beta') return { phase: 'failed', cancellable: false, error: { code: 'network' } };
+          if (id === '3:alpha') return { phase: cancelled ? 'cancelled' : 'queued', cancellable: !cancelled };
+          throw new Error('Unexpected operation');
+        }
+        case 'cancel_task': { cancelled = args?.key?.taskId === '3:alpha'; return; }
+        default: throw new Error(command);
+      }
+    } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开仓库', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('目录', { exact: true }).fill('/local');
+  await dialog.getByLabel('我信任此目录').check();
+  await dialog.getByRole('button', { name: '确认打开' }).click();
+  await page.getByRole('button', { name: '远程', exact: true }).click();
+  await page.getByRole('button', { name: '刷新本地配置' }).click();
+  const fetchAll = page.getByRole('button', { name: 'Fetch 全部远程' });
+  await fetchAll.click();
+  await expect(page.getByText('alpha：已完成')).toBeVisible();
+  await expect(page.getByText('beta：网络连接失败')).toBeVisible();
+  await fetchAll.click();
+  await expect(page.getByText('alpha：排队中')).toBeVisible();
+  await page.getByRole('button', { name: '取消安全阶段' }).click();
+  await expect(page.getByText('alpha：已取消')).toBeVisible();
+  await expect(page.getByText('beta：未开始（已取消）')).toBeVisible();
 });

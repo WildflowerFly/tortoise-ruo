@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ipc } from '@/lib/ipc/client';
 import { RemoteBranches } from './remote-branches';
-import type { RemoteEditAction, RemoteRemovalImpact, RemoteSummary, RepoId } from '@/lib/ipc/dto';
+import type { RemoteEditAction, RemoteRemovalImpact, RemoteSummary, RepoId, TaskKey, TaskPhase } from '@/lib/ipc/dto';
 
+type FetchBatch = { stop: boolean; key?: TaskKey };
 type Form = { kind: 'add' | 'fetchUrl' | 'pushUrl'; name: string };
 const labels: Record<RemoteSummary['connection'], string> = { unknown: '未验证', reachable: '可连接', unreachable: '不可连接', authenticationRequired: '需要认证' };
+
+const phases: Record<TaskPhase, string> = { queued: '排队中', preparing: '准备中', writing: '正在获取', succeeded: '已完成', failed: '失败', cancelled: '已取消', conflict: '冲突', partial: '部分完成', unknownResult: '结果未知，请刷新检查' };
+const activePhase = (phase: TaskPhase) => phase === 'queued' || phase === 'preparing' || phase === 'writing';
 
 export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKey: number }) {
   const [items, setItems] = useState<RemoteSummary[]>();
@@ -14,6 +18,50 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
+  const [fetching, setFetching] = useState(false);
+  const [canCancel, setCanCancel] = useState(false);
+  const [fetchResults, setFetchResults] = useState<Record<string, string>>({});
+  const batch = useRef<FetchBatch | null>(null);
+  useEffect(() => () => { if (batch.current) batch.current.stop = true; }, []);
+
+  async function fetchRemotes(names: string[], source: string | null = null) {
+    if (batch.current || names.length === 0) return;
+    const running: FetchBatch = { stop: false };
+    batch.current = running;
+    setFetching(true); setCanCancel(true);
+    setFetchResults(Object.fromEntries(names.map(name => [name, '等待开始'])));
+    const mark = (name: string, message: string) => setFetchResults(previous => ({ ...previous, [name]: message }));
+    try {
+      for (const name of names) {
+        if (running.stop) { mark(name, '未开始（已取消）'); continue; }
+        try {
+          const key = await ipc.startRemoteFetch(repoId, name, source);
+          running.key = key;
+          if (running.stop) await ipc.cancelOperation(key).catch(() => undefined);
+          while (true) {
+            const update = await ipc.getOperation(key);
+            const code = update.error?.code;
+            const description = code === 'authentication' ? '认证失败' : code === 'network' ? '网络连接失败' : code === 'timeout' ? '超时' : phases[update.phase];
+            mark(name, description);
+            setCanCancel(!running.stop && (update.cancellable || names.indexOf(name) < names.length - 1));
+            if (!activePhase(update.phase)) break;
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
+        } catch { mark(name, '无法确认状态，请刷新后检查'); }
+        finally { delete running.key; }
+      }
+    } finally {
+      batch.current = null;
+      setCanCancel(false); setFetching(false); setReload(value => value + 1);
+    }
+  }
+
+  function stopFetch() {
+    if (!batch.current) return;
+    batch.current.stop = true;
+    setCanCancel(false);
+    if (batch.current.key) void ipc.cancelOperation(batch.current.key).catch(() => undefined);
+  }
   useEffect(() => {
     let active = true;
     setItems(undefined);
@@ -44,7 +92,10 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
   return <section className="card" aria-labelledby="remotes-title">
     <h2 id="remotes-title">远程仓库</h2>
     <div className="file-actions"><button type="button" disabled={busy || !items} onClick={() => startForm({ kind: 'add', name: '' })}>新增远程</button>
-      <button type="button" disabled={busy} onClick={() => { setError(''); setReload(value => value + 1); }}>刷新本地配置</button></div>
+      <button type="button" disabled={busy} onClick={() => { setError(''); setReload(value => value + 1); }}>刷新本地配置</button>
+      <button type="button" disabled={busy || fetching || !items?.length} onClick={() => void fetchRemotes(items?.map(item => item.name) ?? [])}>Fetch 全部远程</button>
+      {fetching && <button type="button" disabled={!canCancel} onClick={stopFetch}>取消安全阶段</button>}</div>
+    {Object.keys(fetchResults).length > 0 && <ul aria-label="Fetch 结果" aria-live="polite">{Object.entries(fetchResults).map(([name, result]) => <li key={name}>{name}：{result}</li>)}</ul>}
     {error && <p role="alert" className="negative">{error}</p>}
     {!items && !error && <p role="status">正在读取远程配置…</p>}
     {items?.length === 0 && <p>未配置远程仓库，不能同步。</p>}
@@ -53,6 +104,7 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
       <dl><dt>Fetch URL</dt><dd>{remote.fetchUrl ?? '未配置'}</dd><dt>Push URL</dt><dd>{remote.pushUrl ?? '未配置'}</dd>
         <dt>连接状态</dt><dd>{labels[remote.connection] ?? '未验证'}</dd><dt>最近联系</dt><dd>{remote.lastContactAt ?? '尚无记录'}</dd></dl>
       <div className="file-actions">
+        <button type="button" disabled={busy || fetching} onClick={() => void fetchRemotes([remote.name])}>Fetch {remote.name}</button>
         <button type="button" disabled={busy} onClick={() => startForm({ kind: 'fetchUrl', name: remote.name })}>修改 Fetch URL</button>
         <button type="button" disabled={busy} onClick={() => startForm({ kind: 'pushUrl', name: remote.name })}>修改 Push URL</button>
         <button type="button" disabled={busy || remote.default} onClick={() => void edit(remote.name, { kind: 'default' })}>设为默认</button>
@@ -61,7 +113,7 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
     </section>)}
     {selected && <><label>浏览远程分支<select value={selected.name} onChange={event => setSelectedRemote(event.target.value)}>
       {items?.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
-    </select></label><RemoteBranches key={selected.name} repoId={repoId} remote={selected.name} /></>}
+    </select></label><RemoteBranches key={selected.name} repoId={repoId} remote={selected.name} refreshKey={reload} fetchBranch={busy || fetching ? undefined : reference => void fetchRemotes([selected.name], reference)} /></>}
     {form && <form onSubmit={event => { event.preventDefault(); void edit(form.name, { kind: form.kind, url }); }}>
       <h3>{form.kind === 'add' ? '新增远程' : `替换 ${form.name} 的 ${form.kind === 'fetchUrl' ? 'Fetch' : 'Push'} URL`}</h3>
       {form.kind === 'add' && <label>远程名称<input required maxLength={100} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} disabled={busy} /></label>}

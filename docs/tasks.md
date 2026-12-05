@@ -52,7 +52,7 @@ M1、M2 是阶段交付，不替代 PRD §2.1 的完整 P0 首版验收。早期
 |---|---|---|---|---|---|
 | [x] | `REMOTE-01` | P0 | `LOCAL-01`, `BASE-03` | 新增、修改、移除 Remote，设置默认值，展示两个 URL、连接状态和更新时间 | URL 校验和脱敏有效。无 Remote 时安全禁用同步。删除显示受影响关系。默认值只预选 UI，不隐式改 Git 跟踪配置 |
 | [x] | `REMOTE-02` | P0 | `REMOTE-01`, `LOCAL-08` | 远程跟踪分支浏览、搜索筛选、设置和变更上游、Ahead/Behind | 区别本地缓存和在线结果；未设置上游或未知状态不显示为 0；以真实分叉验证领先、落后和双向分歧 |
-| [ ] | `REMOTE-03` | P0 | `REMOTE-01`, `REMOTE-02` | Refresh、单 Remote／全部 Remote／单分支 Fetch 与任务反馈 | Refresh 不发网络请求；Fetch 更新指定远程引用且不改工作区或当前分支；部分完成逐 Remote 报告；支持取消安全阶段 |
+| [x] | `REMOTE-03` | P0 | `REMOTE-01`, `REMOTE-02` | Refresh、单 Remote／全部 Remote／单分支 Fetch 与任务反馈 | Refresh 不发网络请求；Fetch 更新指定远程引用且不改工作区或当前分支；部分完成逐 Remote 报告；支持取消安全阶段 |
 | [ ] | `REMOTE-04` | P0 | `REMOTE-02`, `REMOTE-03` | 指定 Remote 和分支 Pull，支持当前、指定已有和新建跟踪分支，Merge/Rebase 及默认配置解析 | 预览显示源、目标及策略，不同目标显式确认；远程尖端变化后重确认；已有目标不会被覆盖。无冲突 Merge/Rebase 可完成；有冲突保留 Git 现场并进入待处理，M3 完成可视化恢复 |
 | [ ] | `REMOTE-05` | P0 | `REMOTE-02`, `REMOTE-03` | 普通 Push、首次设置上游、远程分支删除、独立的 Force Push | 可推当前和指定分支，显示待推送数；非快进拒绝且不升级为强推；对方更新使旧计划失效；远程删除与强推二次确认，强推默认关闭并使用精确 lease |
 | [ ] | `REMOTE-06` | P0 | `REMOTE-03`, `REMOTE-04`, `REMOTE-05` | 系统凭据、诊断、网络失败及结果未知处理；统一工具栏、状态栏和远程操作页 | 可区分认证失败、超时、网络中断、非快进、取消与远端结果未明；敏感信息不出现在日志或 UI；Fetch、Pull、Push、Refresh 文案及结果互不混淆 |

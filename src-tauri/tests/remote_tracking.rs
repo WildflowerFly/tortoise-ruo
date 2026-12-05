@@ -5,7 +5,7 @@ use git_jun::{
     domain::dto::{ErrorCode, SetRemoteUpstream},
     infra::{
         repository::RepoRegistry,
-        tracking::{cached_branches, online_branches, set_upstream},
+        tracking::{cached_branches, fetch, online_branches, set_upstream},
     },
 };
 
@@ -144,6 +144,98 @@ async fn online_advertisement_does_not_fetch_or_set_tracking() {
     assert_eq!(
         std::fs::read(repo.common_dir.join("config")).unwrap(),
         before_config
+    );
+    assert!(!repo.git_dir.join("FETCH_HEAD").exists());
+    let peer = f.root.join("peer");
+    f.ok(
+        &f.root,
+        [
+            "clone",
+            "--no-checkout",
+            bare.to_str().unwrap(),
+            peer.to_str().unwrap(),
+        ],
+    );
+    f.ok(&peer, ["switch", "--create", "peer", "origin/server-only"]);
+    f.ok(
+        &peer,
+        [
+            "-c",
+            "user.name=Peer",
+            "-c",
+            "user.email=peer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "server update",
+        ],
+    );
+    f.ok(
+        &peer,
+        [
+            "push",
+            "origin",
+            "HEAD:refs/heads/server-only",
+            "HEAD:refs/heads/other",
+        ],
+    );
+    std::fs::write(work.join("untracked"), b"keep").unwrap();
+    let index_path = repo.git_dir.join("index");
+    let old_index = std::fs::read(&index_path).ok();
+    fetch(&f.runner, &repo, "origin", Some("refs/heads/server-only"))
+        .await
+        .unwrap();
+    let tracking = cached_branches(&f.runner, &repo, "origin").await.unwrap();
+    assert_eq!(tracking.branches.len(), 1);
+    assert_eq!(
+        tracking.branches[0].source.oid.as_deref(),
+        Some(
+            String::from_utf8(f.ok(&peer, ["rev-parse", "HEAD"]))
+                .unwrap()
+                .trim()
+        )
+    );
+    assert_eq!(
+        f.ok(&work, ["rev-parse", "HEAD"]),
+        f.ok(&peer, ["rev-parse", "HEAD^1"])
+    );
+    assert_eq!(std::fs::read(&index_path).ok(), old_index);
+    assert_eq!(std::fs::read(work.join("untracked")).unwrap(), b"keep");
+    assert!(!repo.git_dir.join("FETCH_HEAD").exists());
+    assert!(f.ok(&work, ["tag", "--list"]).is_empty());
+    f.ok(
+        &work,
+        [
+            "symbolic-ref",
+            "refs/remotes/origin/other",
+            "refs/heads/main",
+        ],
+    );
+    assert_eq!(
+        fetch(&f.runner, &repo, "origin", None)
+            .await
+            .unwrap_err()
+            .message_key,
+        "remote.symbolicTrackingRef"
+    );
+    assert_eq!(
+        f.ok(&work, ["rev-parse", "HEAD"]),
+        f.ok(&peer, ["rev-parse", "HEAD^1"])
+    );
+    f.ok(
+        &work,
+        ["symbolic-ref", "--delete", "refs/remotes/origin/other"],
+    );
+    fetch(&f.runner, &repo, "origin", None).await.unwrap();
+    assert_eq!(
+        cached_branches(&f.runner, &repo, "origin")
+            .await
+            .unwrap()
+            .branches
+            .len(),
+        2
     );
     assert!(!repo.git_dir.join("FETCH_HEAD").exists());
     f.ok(
