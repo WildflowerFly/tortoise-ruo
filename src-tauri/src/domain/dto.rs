@@ -136,7 +136,7 @@ pub struct RecentRepository {
     pub last_opened_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum HeadState {
     Unborn { reference: String },
@@ -357,6 +357,59 @@ pub struct CommitChanges {
     pub generation: u32,
     pub summary: String,
     pub body: String,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryRow {
+    pub oid: String,
+    pub parents: Vec<String>,
+    pub subject: String,
+    pub author: String,
+    pub authored_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCursor {
+    pub snapshot: String,
+    pub offset: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryPage {
+    pub rows: Vec<HistoryRow>,
+    pub next: Option<HistoryCursor>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryDetail {
+    pub commit: HistoryRow,
+    pub author_email: String,
+    pub committer: String,
+    pub committer_email: String,
+    pub committed_at: String,
+    pub message: String,
+    pub comparison: CommitComparison,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitComparison {
+    pub snapshot_id: String,
+    pub changes: StatusSection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryWrite {
+    pub repo_id: RepoId,
+    pub expected_head: HeadState,
+    pub generation: u32,
+    pub oid: String,
     pub confirmed: bool,
 }
 
@@ -661,6 +714,12 @@ pub fn typescript_contract() -> String {
         DiffRequest,
         CommitChanges,
         CommitResult,
+        HistoryRow,
+        HistoryCursor,
+        HistoryPage,
+        HistoryDetail,
+        CommitComparison,
+        HistoryWrite,
         HunkChange,
         DiffEndpoint,
         DiffHunk,

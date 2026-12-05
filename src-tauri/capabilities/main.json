@@ -6,6 +6,7 @@
   "permissions": [
     "core:event:allow-listen", "core:event:allow-unlisten",
     "allow-shell-ready", "allow-check-git-installation", "allow-open-repository",
+    "allow-get-commit-history", "allow-get-commit-detail", "allow-compare-commits", "allow-checkout-commit", "allow-revert-commit",
     "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-get-diff", "allow-compare-branches", "allow-preview-branch-merge", "allow-get-comparison-refs", "allow-change-local-hunks", "allow-change-local-files", "allow-open-local-file", "allow-start-repository-probe",
     "allow-commit-changes", "allow-amend-commit",
     "allow-get-remotes", "allow-preview-remote-removal", "allow-edit-remote", "allow-get-remote-branches", "allow-set-remote-upstream",

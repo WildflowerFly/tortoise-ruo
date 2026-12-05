@@ -62,6 +62,18 @@ export type CommitChanges = { repoId: RepoId, generation: number, summary: strin
 
 export type CommitResult = { oid: string, };
 
+export type HistoryRow = { oid: string, parents: Array<string>, subject: string, author: string, authoredAt: string, };
+
+export type HistoryCursor = { snapshot: string, offset: number, };
+
+export type HistoryPage = { rows: Array<HistoryRow>, next: HistoryCursor | null, };
+
+export type HistoryDetail = { commit: HistoryRow, authorEmail: string, committer: string, committerEmail: string, committedAt: string, message: string, comparison: CommitComparison, };
+
+export type CommitComparison = { snapshotId: string, changes: StatusSection, };
+
+export type HistoryWrite = { repoId: RepoId, expectedHead: HeadState, generation: number, oid: string, confirmed: boolean, };
+
 export type HunkChange = { request: DiffRequest, hunkIds: Array<string>, };
 
 export type DiffEndpoint = { label: string, oid: string | null, content: string | null, };

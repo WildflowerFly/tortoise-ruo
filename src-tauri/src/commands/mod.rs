@@ -275,6 +275,121 @@ pub async fn preview_branch_merge(
         .await
 }
 
+use crate::{
+    domain::dto::{CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite},
+    infra::history,
+};
+
+#[tauri::command]
+pub async fn get_commit_history(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    cursor: Option<HistoryCursor>,
+) -> Result<HistoryPage, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(history::history(&git, &repo, cursor))
+        .await
+}
+
+#[tauri::command]
+pub async fn get_commit_detail(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    oid: String,
+) -> Result<HistoryDetail, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(history::detail(&git, &repo, &oid))
+        .await
+}
+
+#[tauri::command]
+pub async fn compare_commits(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    base: String,
+    compare: String,
+) -> Result<CommitComparison, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(history::compare_commits(&git, &repo, &base, &compare))
+        .await
+}
+
+#[tauri::command]
+pub async fn checkout_commit(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: HistoryWrite,
+) -> Result<(), AppError> {
+    history_write(app, state.inner().clone(), request, false).await
+}
+
+#[tauri::command]
+pub async fn revert_commit(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: HistoryWrite,
+) -> Result<(), AppError> {
+    history_write(app, state.inner().clone(), request, true).await
+}
+
+async fn history_write(
+    app: AppHandle,
+    state: DesktopState,
+    request: HistoryWrite,
+    revert: bool,
+) -> Result<(), AppError> {
+    let repo = state.repos.get(&request.repo_id)?;
+    let key = state.operations.enqueue(&repo)?;
+    tauri::async_runtime::spawn(async move {
+        state
+            .operations
+            .run_write(&key, &repo, WriteScope::SharedRefs, || async {
+                let result = async {
+                    let git = configured_git(&state.preferences).await?;
+                    history::mutate_history(&git, &state.repos, &repo, &request, revert).await
+                }
+                .await;
+                if let Ok(event) = state.repos.invalidate(
+                    &repo.id,
+                    vec![
+                        RepoDomain::Status,
+                        RepoDomain::Refs,
+                        RepoDomain::History,
+                        RepoDomain::Conflicts,
+                    ],
+                ) {
+                    let _ = app.emit_to("main", "repo-invalidated", event);
+                }
+                match result {
+                    Ok(()) => Outcome::Success,
+                    Err(error) if error.code == ErrorCode::Conflict => Outcome::Conflict(error),
+                    Err(error) if error.code == ErrorCode::UnknownResult => Outcome::Unknown(error),
+                    Err(error) => Outcome::Failure(error),
+                }
+            })
+            .await;
+        let result = state.operations.get(&key)?;
+        if result.phase == crate::domain::dto::TaskPhase::Succeeded {
+            Ok(())
+        } else {
+            Err(result.error.unwrap_or_else(|| {
+                AppError::new(ErrorCode::UnknownResult, "history.unknownResult", false)
+            }))
+        }
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::UnknownResult, "history.unknownResult", false))?
+}
+
 #[tauri::command]
 pub async fn get_diff(
     state: State<'_, DesktopState>,

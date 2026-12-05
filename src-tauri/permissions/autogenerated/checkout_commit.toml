@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-checkout-commit"
+description = "Enables the checkout_commit command without any pre-configured scope."
+commands.allow = ["checkout_commit"]
+
+[[permission]]
+identifier = "deny-checkout-commit"
+description = "Denies the checkout_commit command without any pre-configured scope."
+commands.deny = ["checkout_commit"]

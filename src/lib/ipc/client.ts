@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { PreviewSummary } from './dto';
+import type { CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite, PreviewSummary } from './dto';
 import type { BranchComparison, BranchComparisonRequest, CachedRemoteBranches, SetRemoteUpstream, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
@@ -24,6 +24,10 @@ export const ipc = {
   comparisonRefs: (repoId: RepoId) => invoke<string[]>('get_comparison_refs', { repoId }),
   compareBranches: (request: BranchComparisonRequest) => invoke<BranchComparison>('compare_branches', { request }),
   diff: (request: DiffRequest) => invoke<DiffResult>('get_diff', { request }),
+  history: (repoId: RepoId, cursor?: HistoryCursor) => invoke<HistoryPage>('get_commit_history', { repoId, cursor: cursor ?? null }),
+  commitDetail: (repoId: RepoId, oid: string) => invoke<HistoryDetail>('get_commit_detail', { repoId, oid }),
+  compareCommits: (repoId: RepoId, base: string, compare: string) => invoke<CommitComparison>('compare_commits', { repoId, base, compare }),
+  writeHistory: (request: HistoryWrite, revert: boolean) => invoke<void>(revert ? 'revert_commit' : 'checkout_commit', { request }),
   commit: (request: CommitChanges, amend: boolean) => invoke<CommitResult>(amend ? 'amend_commit' : 'commit_changes', { request }),
   changeHunks: (change: HunkChange) => invoke<void>('change_local_hunks', { change }),
   changeFiles: (request: ChangeFiles) => invoke<void>('change_local_files', { request }),

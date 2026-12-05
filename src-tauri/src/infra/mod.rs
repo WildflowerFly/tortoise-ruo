@@ -3,6 +3,7 @@ pub mod compare;
 pub mod diff;
 pub mod file_actions;
 pub mod git;
+pub mod history;
 pub mod hunks;
 pub mod preferences;
 pub mod preview;
