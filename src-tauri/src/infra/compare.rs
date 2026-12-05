@@ -48,7 +48,11 @@ pub async fn branch_refs(git: &GitRunner, repo: &Repository) -> Result<Vec<Strin
         .collect())
 }
 
-async fn resolve(git: &GitRunner, repo: &Repository, reference: &str) -> Result<String, AppError> {
+pub(super) async fn resolve(
+    git: &GitRunner,
+    repo: &Repository,
+    reference: &str,
+) -> Result<String, AppError> {
     if !(reference.starts_with("refs/heads/") || reference.starts_with("refs/remotes/")) {
         return Err(invalid());
     }

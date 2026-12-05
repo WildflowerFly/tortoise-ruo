@@ -88,6 +88,8 @@ export type SyncPlan = { repoId: RepoId, planId: string, remote: string, source:
 
 export type MergePreview = { repoId: RepoId, planId: string, source: RefTip, target: RefTip, generation: number, expiresAt: string, worktreeClean: boolean, strategy: IntegrationStrategy, mergeBases: Array<string>, changedFiles: number | null, additions: number | null, deletions: number | null, conflictPaths: Array<string>, limitation: string | null, };
 
+export type PreviewSummary = { changedFiles: number | null, changedPaths: Array<string>, additions: number | null, deletions: number | null, conflictPaths: Array<string>, limitation: string | null, };
+
 export type ConflictSide = { oid: string, mode: string, label: string, };
 
 export type ConflictFile = { repoId: RepoId, fileId: string, displayPath: string, category: string, conflictVersion: string, base: ConflictSide | null, ours: ConflictSide | null, theirs: ConflictSide | null, };

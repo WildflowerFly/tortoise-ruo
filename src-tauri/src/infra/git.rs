@@ -65,7 +65,7 @@ impl GitRunner {
             Some(path) => validated_path(path)?,
             None => find_in_path(env::var_os("PATH").as_deref())?,
         };
-        let output = execute(&executable, None, &["--version".into()], None, None)
+        let output = execute(&executable, None, &["--version".into()], None, None, false)
             .await
             .map_err(|error| match error {
                 GitError::Io => GitError::InvalidExecutable,
@@ -225,7 +225,7 @@ impl GitRunner {
         }
         let mut fixed = vec![OsString::from("-c"), OsString::from("core.fsmonitor=false")];
         fixed.extend(args.into_iter().map(Into::into));
-        execute(&self.executable, Some(cwd), &fixed, None, None).await
+        execute(&self.executable, Some(cwd), &fixed, None, None, false).await
     }
 
     pub(super) async fn with_input(
@@ -239,7 +239,21 @@ impl GitRunner {
             .chain(args.iter().copied())
             .map(OsString::from)
             .collect();
-        execute(&self.executable, Some(cwd), &args, Some(input), None).await
+        execute(&self.executable, Some(cwd), &args, Some(input), None, false).await
+    }
+
+    pub(super) async fn isolated(
+        &self,
+        private: &Path,
+        args: &[&str],
+    ) -> Result<GitOutput, GitError> {
+        let mut attributes = OsString::from("core.attributesFile=");
+        attributes.push(private.join("empty-attributes"));
+        let args: Vec<_> = [OsString::from("-c"), attributes]
+            .into_iter()
+            .chain(args.iter().map(OsString::from))
+            .collect();
+        execute(&self.executable, Some(private), &args, None, None, true).await
     }
 
     pub(super) async fn update_scratch_index(
@@ -265,6 +279,7 @@ impl GitRunner {
             &args,
             Some(record),
             Some(index),
+            false,
         )
         .await?
         .checked()?;
@@ -359,6 +374,7 @@ async fn execute(
     args: &[OsString],
     input: Option<&[u8]>,
     index: Option<&Path>,
+    isolated: bool,
 ) -> Result<GitOutput, GitError> {
     let mut command = Command::new(executable);
     if let Some(cwd) = cwd {
@@ -375,6 +391,13 @@ async fn execute(
     }
     if let Some(index) = index {
         command.env("GIT_INDEX_FILE", index);
+    }
+    if isolated {
+        let cwd = cwd.expect("isolated repository path");
+        command
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", cwd.join("empty-global-config"));
     }
     command
         .args(args)

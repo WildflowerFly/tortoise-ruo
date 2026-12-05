@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { PreviewSummary } from './dto';
 import type { BranchComparison, BranchComparisonRequest, CachedRemoteBranches, SetRemoteUpstream, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
@@ -19,6 +20,7 @@ export const ipc = {
   closeRepository: (repoId: RepoId) => invoke<void>('close_repository', { repoId }),
   repositoryStatus: (repoId: RepoId) => invoke<RepoSnapshot>('get_repository_status', { repoId }),
   localStatus: (repoId: RepoId) => invoke<LocalStatus>('get_local_status', { repoId }),
+  previewBranchMerge: (request: BranchComparisonRequest, baseOid: string, compareOid: string) => invoke<PreviewSummary>('preview_branch_merge', { request, baseOid, compareOid }),
   comparisonRefs: (repoId: RepoId) => invoke<string[]>('get_comparison_refs', { repoId }),
   compareBranches: (request: BranchComparisonRequest) => invoke<BranchComparison>('compare_branches', { request }),
   diff: (request: DiffRequest) => invoke<DiffResult>('get_diff', { request }),

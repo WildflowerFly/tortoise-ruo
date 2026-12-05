@@ -490,6 +490,17 @@ pub struct SyncPlan {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct PreviewSummary {
+    pub changed_files: Option<u32>,
+    pub changed_paths: Vec<String>,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub conflict_paths: Vec<String>,
+    pub limitation: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct MergePreview {
     pub repo_id: RepoId,
     pub plan_id: String,
@@ -663,6 +674,7 @@ pub fn typescript_contract() -> String {
         SyncIntent,
         SyncPlan,
         MergePreview,
+        PreviewSummary,
         ConflictSide,
         ConflictFile,
         ConflictResolution,

@@ -35,6 +35,7 @@ fn main() {
             commands::get_local_status,
             commands::get_diff,
             commands::compare_branches,
+            commands::preview_branch_merge,
             commands::get_comparison_refs,
             commands::change_local_hunks,
             commands::commit_changes,

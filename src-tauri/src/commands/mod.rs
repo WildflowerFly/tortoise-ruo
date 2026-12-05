@@ -255,6 +255,27 @@ pub async fn compare_branches(
 }
 
 #[tauri::command]
+pub async fn preview_branch_merge(
+    state: State<'_, DesktopState>,
+    request: crate::domain::dto::BranchComparisonRequest,
+    base_oid: String,
+    compare_oid: String,
+) -> Result<crate::domain::dto::PreviewSummary, AppError> {
+    let repo = state.repos.get(&request.repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(crate::infra::preview::preview(
+            &git,
+            &repo,
+            &request,
+            &base_oid,
+            &compare_oid,
+        ))
+        .await
+}
+
+#[tauri::command]
 pub async fn get_diff(
     state: State<'_, DesktopState>,
     request: DiffRequest,
