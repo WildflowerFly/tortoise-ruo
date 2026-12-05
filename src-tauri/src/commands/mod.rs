@@ -17,6 +17,7 @@ use crate::{
         git::{GitRunner, MIN_GIT},
         hunks::update_hunks,
         preferences::Preferences,
+        preview::PreviewStorage,
         remotes,
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler, WriteScope},
@@ -31,6 +32,7 @@ pub struct DesktopState {
     repos: Arc<RepoRegistry>,
     operations: Arc<Scheduler>,
     preferences: Arc<Preferences>,
+    previews: Option<Arc<PreviewStorage>>,
     create_lock: Arc<Mutex<()>>,
     watchers: Arc<RepoWatchers>,
 }
@@ -38,10 +40,20 @@ pub struct DesktopState {
 pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let preferences = Preferences::load(app.path().app_data_dir()?.join("preferences.json"))
         .map_err(|_| std::io::Error::other("preferences unavailable"))?;
+    let previews = app
+        .path()
+        .app_cache_dir()
+        .ok()
+        .and_then(|cache| PreviewStorage::open(&cache).ok())
+        .map(Arc::new);
+    if let Some(storage) = &previews {
+        let _ = storage.clean_abandoned();
+    }
     let state = DesktopState {
         repos: Arc::default(),
         operations: Arc::default(),
         preferences: Arc::new(preferences),
+        previews,
         create_lock: Arc::default(),
         watchers: Arc::default(),
     };
@@ -266,6 +278,9 @@ pub async fn preview_branch_merge(
     state
         .operations
         .with_read(crate::infra::preview::preview(
+            state.previews.as_deref().ok_or_else(|| {
+                AppError::new(ErrorCode::GitFailed, "merge.previewCacheUnavailable", false)
+            })?,
             &git,
             &repo,
             &request,

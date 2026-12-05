@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs::{self, File, OpenOptions, TryLockError},
+    io,
+    path::{Path, PathBuf},
+};
 
 use super::{
     compare::resolve,
@@ -21,7 +26,85 @@ fn limitation(message: &str) -> PreviewSummary {
     }
 }
 
+const PREFIX: &str = "gitjun-preview-";
+
+pub struct PreviewStorage {
+    root: PathBuf,
+}
+
+impl PreviewStorage {
+    pub fn open(cache: &Path) -> io::Result<Self> {
+        fs::create_dir_all(cache)?;
+        let root = cache.canonicalize()?.join("git-merge-preview-v1");
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&root) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+        if !fs::symlink_metadata(&root)?.file_type().is_dir() || root.canonicalize()? != root {
+            return Err(io::Error::other("invalid preview cache directory"));
+        }
+        Ok(Self { root })
+    }
+
+    fn try_lock(&self) -> Result<File, AppError> {
+        if self.root.canonicalize().ok().as_ref() != Some(&self.root) {
+            return Err(invalid());
+        }
+        let path = self.root.join("owner.lock");
+        match fs::symlink_metadata(&path) {
+            Ok(info) if !info.file_type().is_file() => return Err(invalid()),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                return Err(GitError::Io.into())
+            }
+            _ => {}
+        }
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|_| GitError::Io)?;
+        lock.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => AppError::new(ErrorCode::Busy, "merge.previewBusy", true),
+            _ => GitError::Io.into(),
+        })?;
+        Ok(lock)
+    }
+
+    /// Never removes another running desktop instance's preview directories.
+    pub fn clean_abandoned(&self) -> Result<(), AppError> {
+        let _lock = self.try_lock()?;
+        let mut failure = false;
+        for entry in fs::read_dir(&self.root).map_err(|_| GitError::Io)? {
+            let entry = entry.map_err(|_| GitError::Io)?;
+            let filename = entry.file_name();
+            let owned_name = filename
+                .to_str()
+                .and_then(|name| name.strip_prefix(PREFIX))
+                .is_some_and(|suffix| {
+                    suffix.len() == 6 && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                });
+            if owned_name && entry.file_type().map_err(|_| GitError::Io)?.is_dir() {
+                failure |= fs::remove_dir_all(entry.path()).is_err();
+            }
+        }
+        if failure {
+            return Err(GitError::Io.into());
+        }
+        Ok(())
+    }
+}
+
 pub async fn preview(
+    storage: &PreviewStorage,
     git: &GitRunner,
     repo: &Repository,
     request: &BranchComparisonRequest,
@@ -110,17 +193,17 @@ pub async fn preview(
             return Ok(limitation("端点含 Git 属性文件或子模块，未完成验证。"));
         }
     }
-    let root = std::env::temp_dir()
-        .canonicalize()
-        .map_err(|_| GitError::Io)?;
+    let root = &storage.root;
     if root.starts_with(&repo.worktree)
         || root.starts_with(&repo.common_dir)
         || root.starts_with(&repo.git_dir)
     {
         return Err(invalid());
     }
+    let _lock = storage.try_lock()?;
     let private = tempfile::Builder::new()
-        .prefix("gitjun-preview-")
+        .prefix(PREFIX)
+        .rand_bytes(6)
         .tempdir_in(root)
         .map_err(|_| GitError::Io)?;
     let object_flag = format!("--object-format={format}");
