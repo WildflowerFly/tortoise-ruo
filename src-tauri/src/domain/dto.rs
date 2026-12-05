@@ -185,6 +185,32 @@ pub struct RepoSnapshot {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct RemoteEdit {
+    pub repo_id: RepoId,
+    pub name: String,
+    pub action: RemoteEditAction,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RemoteEditAction {
+    Add { url: String },
+    FetchUrl { url: String },
+    PushUrl { url: String },
+    Remove { impact: RemoteRemovalImpact },
+    Default,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteRemovalImpact {
+    pub branches: Vec<String>,
+    pub tracking_refs: Vec<String>,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteSummary {
     pub name: String,
     pub fetch_url: Option<String>,
@@ -556,6 +582,9 @@ pub fn typescript_contract() -> String {
         RepoSnapshot,
         RemoteSummary,
         RemoteConnection,
+        RemoteEdit,
+        RemoteEditAction,
+        RemoteRemovalImpact,
         LocalStatus,
         ChangeFiles,
         FileAction,

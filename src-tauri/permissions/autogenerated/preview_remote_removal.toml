@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-remote-removal"
+description = "Enables the preview_remote_removal command without any pre-configured scope."
+commands.allow = ["preview_remote_removal"]
+
+[[permission]]
+identifier = "deny-preview-remote-removal"
+description = "Denies the preview_remote_removal command without any pre-configured scope."
+commands.deny = ["preview_remote_removal"]

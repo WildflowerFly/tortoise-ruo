@@ -4,6 +4,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -20,6 +21,8 @@ struct Document {
     schema_version: u32,
     settings: GitSettings,
     recent: Vec<RecentRepository>,
+    #[serde(default)]
+    default_remotes: HashMap<PathBuf, String>,
 }
 impl Default for Document {
     fn default() -> Self {
@@ -27,6 +30,7 @@ impl Default for Document {
             schema_version: SCHEMA_VERSION,
             settings: GitSettings::default(),
             recent: Vec::new(),
+            default_remotes: HashMap::new(),
         }
     }
 }
@@ -82,6 +86,32 @@ impl Preferences {
         persist(&self.path, &next)?;
         *current = next;
         Ok(settings)
+    }
+
+    pub async fn default_remote(&self, common_dir: &Path) -> Option<String> {
+        self.document
+            .lock()
+            .await
+            .default_remotes
+            .get(common_dir)
+            .cloned()
+    }
+
+    pub async fn set_default_remote(
+        &self,
+        common_dir: &Path,
+        remote: Option<String>,
+    ) -> Result<(), AppError> {
+        let mut current = self.document.lock().await;
+        let mut next = current.clone();
+        if let Some(remote) = remote {
+            next.default_remotes.insert(common_dir.to_owned(), remote);
+        } else {
+            next.default_remotes.remove(common_dir);
+        }
+        persist(&self.path, &next)?;
+        *current = next;
+        Ok(())
     }
 
     pub async fn remember(&self, path: String) -> Result<(), AppError> {

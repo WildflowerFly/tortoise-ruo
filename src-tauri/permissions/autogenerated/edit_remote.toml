@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-remote"
+description = "Enables the edit_remote command without any pre-configured scope."
+commands.allow = ["edit_remote"]
+
+[[permission]]
+identifier = "deny-edit-remote"
+description = "Denies the edit_remote command without any pre-configured scope."
+commands.deny = ["edit_remote"]

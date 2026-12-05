@@ -30,6 +30,12 @@ export type RemoteSummary = { name: string, fetchUrl: string | null, pushUrl: st
 
 export type RemoteConnection = "unknown" | "reachable" | "unreachable" | "authenticationRequired";
 
+export type RemoteEdit = { repoId: RepoId, name: string, action: RemoteEditAction, };
+
+export type RemoteEditAction = { "kind": "add", url: string, } | { "kind": "fetchUrl", url: string, } | { "kind": "pushUrl", url: string, } | { "kind": "remove", impact: RemoteRemovalImpact, } | { "kind": "default" };
+
+export type RemoteRemovalImpact = { branches: Array<string>, trackingRefs: Array<string>, token: string, };
+
 export type LocalStatus = { repository: RepoSnapshot, worktree: StatusSection, staged: StatusSection, };
 
 export type ChangeFiles = { repoId: RepoId, generation: number, action: FileAction, fileIds: Array<string>, confirmed: boolean, };

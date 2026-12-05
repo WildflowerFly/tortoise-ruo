@@ -7,7 +7,8 @@ use crate::{
     domain::dto::{
         AppError, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, ErrorCode,
         GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository,
-        RepoDomain, RepoId, RepoSnapshot, TaskKey, TaskProgress,
+        RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoDomain, RepoId, RepoSnapshot, TaskKey,
+        TaskProgress,
     },
     infra::{
         commit::commit_changes as write_commit,
@@ -16,6 +17,7 @@ use crate::{
         git::{GitRunner, MIN_GIT},
         hunks::update_hunks,
         preferences::Preferences,
+        remotes,
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler, WriteScope},
         status::read_status,
@@ -358,6 +360,77 @@ async fn commit_operation(
     })
     .await
     .map_err(|_| AppError::new(ErrorCode::UnknownResult, "commit.unknownResult", false))?
+}
+
+#[tauri::command]
+pub async fn get_remotes(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+) -> Result<Vec<RemoteSummary>, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(remotes::list(&git, &repo, &state.preferences))
+        .await
+}
+
+#[tauri::command]
+pub async fn preview_remote_removal(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    name: String,
+) -> Result<RemoteRemovalImpact, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(remotes::removal_impact(&git, &repo, &name))
+        .await
+}
+
+#[tauri::command]
+pub async fn edit_remote(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: RemoteEdit,
+) -> Result<(), AppError> {
+    let state = state.inner().clone();
+    let repo = state.repos.get(&request.repo_id)?;
+    let key = state.operations.enqueue(&repo)?;
+    tauri::async_runtime::spawn(async move {
+        state
+            .operations
+            .run_write(&key, &repo, WriteScope::SharedRefs, || async {
+                let result = async {
+                    state.repos.get(&repo.id)?;
+                    let git = configured_git(&state.preferences).await?;
+                    remotes::edit(&git, &repo, &state.preferences, &request).await
+                }
+                .await;
+                if let Ok(event) = state
+                    .repos
+                    .invalidate(&repo.id, vec![RepoDomain::Remotes, RepoDomain::Refs])
+                {
+                    let _ = app.emit_to("main", "repo-invalidated", event);
+                }
+                match result {
+                    Ok(()) => Outcome::Success,
+                    Err(error) => Outcome::Failure(error),
+                }
+            })
+            .await;
+        let progress = state.operations.get(&key)?;
+        if matches!(progress.phase, crate::domain::dto::TaskPhase::Succeeded) {
+            Ok(())
+        } else {
+            Err(progress.error.unwrap_or_else(|| {
+                AppError::new(ErrorCode::UnknownResult, "remote.unknownResult", false)
+            }))
+        }
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::UnknownResult, "remote.unknownResult", false))?
 }
 
 enum LocalWrite {

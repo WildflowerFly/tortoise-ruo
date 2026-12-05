@@ -1,8 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
+import type { ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
+  remotes: (repoId: RepoId) => invoke<RemoteSummary[]>('get_remotes', { repoId }),
+  previewRemoteRemoval: (repoId: RepoId, name: string) => invoke<RemoteRemovalImpact>('preview_remote_removal', { repoId, name }),
+  editRemote: (request: RemoteEdit) => invoke<void>('edit_remote', { request }),
   checkGit: () => invoke<GitInstallation>('check_git_installation'),
   getSettings: () => invoke<GitSettings>('get_settings'),
   updateSettings: (settings: GitSettings) => invoke<GitSettings>('update_settings', { settings }),
