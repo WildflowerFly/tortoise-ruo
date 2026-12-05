@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-query-remote-branches"
+description = "Enables the query_remote_branches command without any pre-configured scope."
+commands.allow = ["query_remote_branches"]
+
+[[permission]]
+identifier = "deny-query-remote-branches"
+description = "Denies the query_remote_branches command without any pre-configured scope."
+commands.deny = ["query_remote_branches"]

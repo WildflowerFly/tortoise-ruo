@@ -50,6 +50,7 @@ fn main() {
             commands::get_remotes,
             commands::preview_remote_removal,
             commands::edit_remote,
+            commands::query_remote_branches,
             commands::get_remote_branches,
             commands::set_remote_upstream,
             commands::change_local_files,

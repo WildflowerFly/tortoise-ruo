@@ -53,6 +53,20 @@ pub struct GitRunner {
     version: String,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Transport {
+    Https,
+    Ssh,
+    LocalPath,
+}
+
+#[derive(Clone, Copy)]
+enum Execution {
+    Local,
+    Isolated,
+    Contact(Transport),
+}
+
 pub enum RepoPath {
     Worktree,
     GitDir,
@@ -65,13 +79,20 @@ impl GitRunner {
             Some(path) => validated_path(path)?,
             None => find_in_path(env::var_os("PATH").as_deref())?,
         };
-        let output = execute(&executable, None, &["--version".into()], None, None, false)
-            .await
-            .map_err(|error| match error {
-                GitError::Io => GitError::InvalidExecutable,
-                other => other,
-            })?
-            .checked()?;
+        let output = execute(
+            &executable,
+            None,
+            &["--version".into()],
+            None,
+            None,
+            Execution::Local,
+        )
+        .await
+        .map_err(|error| match error {
+            GitError::Io => GitError::InvalidExecutable,
+            other => other,
+        })?
+        .checked()?;
         let version = parse_version(&output.stdout)?;
         Ok(Self {
             executable,
@@ -225,7 +246,47 @@ impl GitRunner {
         }
         let mut fixed = vec![OsString::from("-c"), OsString::from("core.fsmonitor=false")];
         fixed.extend(args.into_iter().map(Into::into));
-        execute(&self.executable, Some(cwd), &fixed, None, None, false).await
+        execute(
+            &self.executable,
+            Some(cwd),
+            &fixed,
+            None,
+            None,
+            Execution::Local,
+        )
+        .await
+    }
+
+    pub(super) async fn advertise_branches(
+        &self,
+        cwd: &Path,
+        name: &str,
+        transport: Transport,
+    ) -> Result<GitOutput, GitError> {
+        let force_upload_pack = format!("remote.{name}.uploadpack=git-upload-pack");
+        let args = [
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            &force_upload_pack,
+            "ls-remote",
+            "--heads",
+            "--refs",
+            "--",
+            name,
+        ]
+        .map(OsString::from);
+        execute(
+            &self.executable,
+            Some(cwd),
+            &args,
+            None,
+            None,
+            Execution::Contact(transport),
+        )
+        .await
     }
 
     pub(super) async fn with_input(
@@ -239,7 +300,15 @@ impl GitRunner {
             .chain(args.iter().copied())
             .map(OsString::from)
             .collect();
-        execute(&self.executable, Some(cwd), &args, Some(input), None, false).await
+        execute(
+            &self.executable,
+            Some(cwd),
+            &args,
+            Some(input),
+            None,
+            Execution::Local,
+        )
+        .await
     }
 
     pub(super) async fn isolated(
@@ -253,7 +322,15 @@ impl GitRunner {
             .into_iter()
             .chain(args.iter().map(OsString::from))
             .collect();
-        execute(&self.executable, Some(private), &args, None, None, true).await
+        execute(
+            &self.executable,
+            Some(private),
+            &args,
+            None,
+            None,
+            Execution::Isolated,
+        )
+        .await
     }
 
     pub(super) async fn update_scratch_index(
@@ -279,7 +356,7 @@ impl GitRunner {
             &args,
             Some(record),
             Some(index),
-            false,
+            Execution::Local,
         )
         .await?
         .checked()?;
@@ -374,7 +451,7 @@ async fn execute(
     args: &[OsString],
     input: Option<&[u8]>,
     index: Option<&Path>,
-    isolated: bool,
+    execution: Execution,
 ) -> Result<GitOutput, GitError> {
     let mut command = Command::new(executable);
     if let Some(cwd) = cwd {
@@ -392,7 +469,7 @@ async fn execute(
     if let Some(index) = index {
         command.env("GIT_INDEX_FILE", index);
     }
-    if isolated {
+    if matches!(execution, Execution::Isolated) {
         let cwd = cwd.expect("isolated repository path");
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -404,7 +481,15 @@ async fn execute(
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_ALLOW_PROTOCOL", "")
+        .env(
+            "GIT_ALLOW_PROTOCOL",
+            match execution {
+                Execution::Contact(Transport::Https) => "https",
+                Execution::Contact(Transport::Ssh) => "ssh",
+                Execution::Contact(Transport::LocalPath) => "file",
+                _ => "",
+            },
+        )
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {

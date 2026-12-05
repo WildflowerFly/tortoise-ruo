@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use super::{
-    git::{strip_line, GitRunner},
+    git::{strip_line, GitRunner, Transport},
     preferences::Preferences,
     repository::Repository,
 };
@@ -100,6 +100,36 @@ pub(super) async fn names(git: &GitRunner, repo: &Repository) -> Result<Vec<Stri
         .checked()?
         .stdout;
     Ok(decode(&raw)?.lines().map(str::to_owned).collect())
+}
+
+pub(super) async fn contact_transport(
+    git: &GitRunner,
+    repo: &Repository,
+    name: &str,
+) -> Result<Transport, AppError> {
+    if !valid_name(name) || !names(git, repo).await?.iter().any(|item| item == name) {
+        return Err(invalid("remote.notFound"));
+    }
+    let output = git
+        .read(&repo.worktree, ["remote", "get-url", "--", name])
+        .await?
+        .checked()?;
+    let url = decode(strip_line(&output.stdout))?;
+    if valid_url(url) {
+        Ok(if url.starts_with("https://") {
+            Transport::Https
+        } else {
+            Transport::Ssh
+        })
+    } else if !url.chars().any(char::is_control)
+        && std::path::Path::new(url).is_absolute()
+        && (!cfg!(windows) || url.as_bytes().get(1) == Some(&b':'))
+        && !url.starts_with("//")
+    {
+        Ok(Transport::LocalPath)
+    } else {
+        Err(invalid("remote.transportUnsupported"))
+    }
 }
 
 async fn displayed_url(

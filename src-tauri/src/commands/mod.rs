@@ -616,6 +616,23 @@ pub async fn edit_remote(
 }
 
 #[tauri::command]
+pub async fn query_remote_branches(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    remote: String,
+) -> Result<crate::domain::dto::OnlineRemoteBranches, AppError> {
+    state
+        .operations
+        .with_read(async {
+            let repo = state.repos.get(&repo_id)?;
+            let git = configured_git(&state.preferences).await?;
+            tracking::online_branches(&git, &repo, &remote).await
+        })
+        .await
+        .map_err(|error| error.for_repo(&repo_id))
+}
+
+#[tauri::command]
 pub async fn get_remote_branches(
     state: State<'_, DesktopState>,
     repo_id: RepoId,

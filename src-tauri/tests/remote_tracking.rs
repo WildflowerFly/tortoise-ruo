@@ -5,7 +5,7 @@ use git_jun::{
     domain::dto::{ErrorCode, SetRemoteUpstream},
     infra::{
         repository::RepoRegistry,
-        tracking::{cached_branches, set_upstream},
+        tracking::{cached_branches, online_branches, set_upstream},
     },
 };
 
@@ -94,4 +94,67 @@ async fn cached_branch_selection_and_divergence_are_bound_to_the_target_tip() {
     let tracking = compare().await.unwrap().tracking;
     assert_eq!((tracking.ahead, tracking.behind), (None, None));
     assert_eq!(f.ok(&f.root, ["rev-parse", "HEAD"]), head);
+}
+
+#[tokio::test]
+async fn online_advertisement_does_not_fetch_or_set_tracking() {
+    let f = Fixture::new().await;
+    let bare = f.root.join("remote with spaces.git");
+    let work = f.root.join("work");
+    std::fs::create_dir(&work).unwrap();
+    f.init(&work);
+    f.ok(&work, ["commit", "--allow-empty", "-m", "base"]);
+    f.ok(&f.root, ["init", "--bare", bare.to_str().unwrap()]);
+    f.ok(
+        &work,
+        [
+            "push",
+            bare.to_str().unwrap(),
+            "HEAD:refs/heads/server-only",
+            "HEAD:refs/tags/not-a-branch",
+        ],
+    );
+    f.ok(&work, ["remote", "add", "origin", bare.to_str().unwrap()]);
+    let registry = RepoRegistry::default();
+    let opened = registry.open(&f.runner, &work, true).await.unwrap();
+    let repo = registry.get(&opened.repo_id).unwrap();
+    let before_refs = f.ok(&work, ["show-ref"]);
+    let before_config = std::fs::read(repo.common_dir.join("config")).unwrap();
+    assert!(cached_branches(&f.runner, &repo, "origin")
+        .await
+        .unwrap()
+        .branches
+        .is_empty());
+    let fresh = online_branches(&f.runner, &repo, "origin").await.unwrap();
+    assert_eq!(fresh.branches.len(), 1);
+    let only = &fresh.branches[0];
+    assert!(only.online);
+    assert!(only.tracking.is_none());
+    assert_eq!(only.observed_at, fresh.observed_at);
+    assert_eq!(only.source.reference, "refs/heads/server-only");
+    assert_eq!(
+        only.source.oid.as_deref(),
+        Some(
+            String::from_utf8(f.ok(&work, ["rev-parse", "HEAD"]))
+                .unwrap()
+                .trim()
+        )
+    );
+    assert_eq!(f.ok(&work, ["show-ref"]), before_refs);
+    assert_eq!(
+        std::fs::read(repo.common_dir.join("config")).unwrap(),
+        before_config
+    );
+    assert!(!repo.git_dir.join("FETCH_HEAD").exists());
+    f.ok(
+        &work,
+        ["remote", "set-url", "origin", "http://example.invalid/repo"],
+    );
+    assert_eq!(
+        online_branches(&f.runner, &repo, "origin")
+            .await
+            .unwrap_err()
+            .message_key,
+        "remote.transportUnsupported"
+    );
 }

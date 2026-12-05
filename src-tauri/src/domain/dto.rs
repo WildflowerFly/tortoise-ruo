@@ -507,6 +507,13 @@ pub struct BranchTracking {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct OnlineRemoteBranches {
+    pub branches: Vec<RemoteBranch>,
+    pub observed_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct CachedRemoteBranches {
     pub branches: Vec<RemoteBranch>,
     pub tracking: BranchTracking,
@@ -761,6 +768,7 @@ pub fn typescript_contract() -> String {
         RemoteBranch,
         BranchTracking,
         CachedRemoteBranches,
+        OnlineRemoteBranches,
         SetRemoteUpstream,
         IntegrationStrategy,
         SyncIntent,

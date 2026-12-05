@@ -10,6 +10,7 @@
     "allow-get-local-branches", "allow-edit-local-branch",
     "allow-close-repository", "allow-get-repository-status", "allow-get-local-status", "allow-get-diff", "allow-compare-branches", "allow-preview-branch-merge", "allow-get-comparison-refs", "allow-change-local-hunks", "allow-change-local-files", "allow-open-local-file", "allow-start-repository-probe",
     "allow-commit-changes", "allow-amend-commit",
+    "allow-query-remote-branches",
     "allow-get-remotes", "allow-preview-remote-removal", "allow-edit-remote", "allow-get-remote-branches", "allow-set-remote-upstream",
     "allow-get-task", "allow-cancel-task", "allow-create-repository", "allow-pick-repository-directory",
     "allow-get-settings", "allow-update-settings", "allow-get-recent-repositories", "allow-remove-recent-repository"

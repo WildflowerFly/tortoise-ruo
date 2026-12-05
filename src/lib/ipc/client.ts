@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { BranchWrite, LocalBranch, CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite, PreviewSummary } from './dto';
+import type { OnlineRemoteBranches, BranchWrite, LocalBranch, CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite, PreviewSummary } from './dto';
 import type { BranchComparison, BranchComparisonRequest, CachedRemoteBranches, SetRemoteUpstream, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoId, RepoInvalidated, RepoSnapshot, TaskKey, TaskProgress } from './dto';
 
 export const ipc = {
+  queryRemoteBranches: (repoId: RepoId, remote: string) => invoke<OnlineRemoteBranches>('query_remote_branches', { repoId, remote }),
   remoteBranches: (repoId: RepoId, remote: string) => invoke<CachedRemoteBranches>('get_remote_branches', { repoId, remote }),
   setRemoteUpstream: (request: SetRemoteUpstream) => invoke<void>('set_remote_upstream', { request }),
   remotes: (repoId: RepoId) => invoke<RemoteSummary[]>('get_remotes', { repoId }),

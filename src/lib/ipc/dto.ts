@@ -96,6 +96,8 @@ export type BranchTracking = { branch: string | null, canSetUpstream: boolean, u
 
 export type CachedRemoteBranches = { branches: Array<RemoteBranch>, tracking: BranchTracking, };
 
+export type OnlineRemoteBranches = { branches: Array<RemoteBranch>, observedAt: string, };
+
 export type SetRemoteUpstream = { repoId: RepoId, branch: string, remote: string, reference: string, expectedOid: string, };
 
 export type IntegrationStrategy = "merge" | "rebase" | "fastForwardOnly" | "noFastForward";

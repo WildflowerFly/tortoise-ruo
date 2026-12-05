@@ -1,14 +1,96 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::BTreeMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use super::{
     git::{strip_line, GitRunner},
-    remotes::{decode, invalid, names},
+    remotes::{contact_transport, decode, invalid, names},
     repository::Repository,
 };
 use crate::domain::dto::{
-    AppError, BranchTracking, CachedRemoteBranches, ErrorCode, RefTip, RemoteBranch,
-    SetRemoteUpstream,
+    AppError, BranchTracking, CachedRemoteBranches, ErrorCode, OnlineRemoteBranches, RefTip,
+    RemoteBranch, SetRemoteUpstream,
 };
+
+fn observed_at() -> String {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .to_string()
+}
+
+pub async fn online_branches(
+    git: &GitRunner,
+    repo: &Repository,
+    remote: &str,
+) -> Result<OnlineRemoteBranches, AppError> {
+    let transport = contact_transport(git, repo, remote).await?;
+    let output = git
+        .advertise_branches(&repo.worktree, remote, transport)
+        .await?;
+    if !output.status.success() {
+        let diagnostic = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
+        let code = if [
+            "authentication failed",
+            "could not read username",
+            "permission denied (publickey",
+            "terminal prompts disabled",
+            "returned error: 401",
+        ]
+        .iter()
+        .any(|marker| diagnostic.contains(marker))
+        {
+            ErrorCode::Authentication
+        } else if [
+            "could not resolve host",
+            "failed to connect",
+            "connection timed out",
+            "connection refused",
+            "connection reset",
+        ]
+        .iter()
+        .any(|marker| diagnostic.contains(marker))
+        {
+            ErrorCode::Network
+        } else {
+            ErrorCode::GitFailed
+        };
+        return Err(AppError::new(code, "remote.advertisementFailed", true));
+    }
+    let observed_at = observed_at();
+    let mut branches = BTreeMap::new();
+    for row in decode(&output.stdout)?.lines() {
+        let (oid, reference) = row
+            .split_once('\t')
+            .filter(|(oid, reference)| {
+                super::history::is_oid(oid)
+                    && reference
+                        .strip_prefix("refs/heads/")
+                        .is_some_and(|short| !short.is_empty())
+                    && !reference.chars().any(char::is_control)
+            })
+            .ok_or_else(|| invalid("remote.advertisementInvalid"))?;
+        let branch = RemoteBranch {
+            remote: remote.into(),
+            source: RefTip {
+                reference: reference.into(),
+                oid: Some(oid.into()),
+            },
+            tracking: None,
+            online: true,
+            observed_at: observed_at.clone(),
+        };
+        if branches.insert(reference, branch).is_some() {
+            return Err(invalid("remote.advertisementInvalid"));
+        }
+    }
+    Ok(OnlineRemoteBranches {
+        branches: branches.into_values().collect(),
+        observed_at,
+    })
+}
 
 pub async fn cached_branches(
     git: &GitRunner,
@@ -49,11 +131,7 @@ pub async fn cached_branches(
         .await?
         .checked()?
         .stdout;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .to_string();
+    let now = observed_at();
     let mut branches = Vec::new();
     for line in decode(&rows)?.lines() {
         let parts: Vec<_> = line.split('\0').collect();

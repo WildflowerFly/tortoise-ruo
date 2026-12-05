@@ -24,6 +24,7 @@ test('remote configuration is local-only and removal requires displaying the imp
           branches: [{ remote: 'origin', source: { reference: 'refs/heads/topic', oid: 'abc' }, tracking: { reference: 'refs/remotes/origin/topic', oid: 'abc' }, online: false, observedAt: '1760000000000' }],
           tracking: { branch: 'main', canSetUpstream: true, upstream: upstream ? 'refs/remotes/origin/topic' : null, ahead: upstream ? 1 : null, behind: upstream ? 2 : null },
         };
+        case 'query_remote_branches': return { observedAt: '1760000000000', branches: [{ remote: 'origin', source: { reference: 'refs/heads/server-only', oid: 'a'.repeat(40) }, tracking: null, online: true, observedAt: '1760000000000' }] };
         case 'set_remote_upstream': {
           if (args?.request?.branch !== 'main' || args.request.reference !== 'refs/heads/topic' || args.request.expectedOid !== 'abc') throw new Error('Unexpected upstream');
           upstream = true; return;
@@ -64,6 +65,14 @@ test('remote configuration is local-only and removal requires displaying the imp
   await expect(branches.getByText('没有匹配的本地跟踪分支。')).toBeVisible();
   await branches.getByLabel('筛选远程分支').clear();
   await branches.getByRole('button', { name: '将当前分支的上游设为 refs/heads/topic' }).click();
+  await expect(branches.getByText('1 / 2')).toBeVisible();
+  const online = branches.getByRole('region', { name: '在线分支' });
+  await expect(online.getByText('refs/heads/server-only')).toHaveCount(0);
+  await online.getByRole('button', { name: '查询在线分支' }).click();
+  await expect(online.getByText('refs/heads/server-only')).toBeVisible();
+  await branches.getByLabel('筛选远程分支').fill('server-only');
+  await expect(online.getByText('refs/heads/server-only')).toBeVisible();
+  await expect(branches.getByText('没有匹配的本地跟踪分支。')).toBeVisible();
   await expect(branches.getByText('1 / 2')).toBeVisible();
   await page.getByRole('button', { name: '移除远程' }).click();
   await expect(dialog.getByText('refs/remotes/origin/main')).toBeVisible();

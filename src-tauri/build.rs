@@ -31,6 +31,7 @@ fn main() {
             "get_remotes",
             "preview_remote_removal",
             "edit_remote",
+            "query_remote_branches",
             "get_remote_branches",
             "set_remote_upstream",
             "change_local_files",
