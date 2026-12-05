@@ -5,10 +5,10 @@ use tokio::sync::{broadcast::error::RecvError, Mutex};
 
 use crate::{
     domain::dto::{
-        AppError, ChangeFiles, CommitChanges, CommitResult, DiffRequest, DiffResult, ErrorCode,
-        GitInstallation, GitSettings, HunkChange, LocalStatus, OpenRepository, RecentRepository,
-        RemoteEdit, RemoteRemovalImpact, RemoteSummary, RepoDomain, RepoId, RepoSnapshot, TaskKey,
-        TaskProgress,
+        AppError, CachedRemoteBranches, ChangeFiles, CommitChanges, CommitResult, DiffRequest,
+        DiffResult, ErrorCode, GitInstallation, GitSettings, HunkChange, LocalStatus,
+        OpenRepository, RecentRepository, RemoteEdit, RemoteRemovalImpact, RemoteSummary,
+        RepoDomain, RepoId, RepoSnapshot, SetRemoteUpstream, TaskKey, TaskProgress,
     },
     infra::{
         commit::commit_changes as write_commit,
@@ -21,6 +21,7 @@ use crate::{
         repository::RepoRegistry,
         scheduler::{Outcome, Scheduler, WriteScope},
         status::read_status,
+        tracking,
         watcher::RepoWatchers,
     },
 };
@@ -395,8 +396,47 @@ pub async fn edit_remote(
     state: State<'_, DesktopState>,
     request: RemoteEdit,
 ) -> Result<(), AppError> {
-    let state = state.inner().clone();
-    let repo = state.repos.get(&request.repo_id)?;
+    remote_write(app, state.inner().clone(), RemoteWrite::Edit(request)).await
+}
+
+#[tauri::command]
+pub async fn get_remote_branches(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+    remote: String,
+) -> Result<CachedRemoteBranches, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(tracking::cached_branches(&git, &repo, &remote))
+        .await
+}
+
+#[tauri::command]
+pub async fn set_remote_upstream(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: SetRemoteUpstream,
+) -> Result<(), AppError> {
+    remote_write(app, state.inner().clone(), RemoteWrite::Upstream(request)).await
+}
+
+enum RemoteWrite {
+    Edit(RemoteEdit),
+    Upstream(SetRemoteUpstream),
+}
+
+async fn remote_write(
+    app: AppHandle,
+    state: DesktopState,
+    request: RemoteWrite,
+) -> Result<(), AppError> {
+    let repo_id = match &request {
+        RemoteWrite::Edit(edit) => &edit.repo_id,
+        RemoteWrite::Upstream(upstream) => &upstream.repo_id,
+    };
+    let repo = state.repos.get(repo_id)?;
     let key = state.operations.enqueue(&repo)?;
     tauri::async_runtime::spawn(async move {
         state
@@ -405,7 +445,14 @@ pub async fn edit_remote(
                 let result = async {
                     state.repos.get(&repo.id)?;
                     let git = configured_git(&state.preferences).await?;
-                    remotes::edit(&git, &repo, &state.preferences, &request).await
+                    match &request {
+                        RemoteWrite::Edit(request) => {
+                            remotes::edit(&git, &repo, &state.preferences, request).await
+                        }
+                        RemoteWrite::Upstream(request) => {
+                            tracking::set_upstream(&git, &repo, request).await
+                        }
+                    }
                 }
                 .await;
                 if let Ok(event) = state

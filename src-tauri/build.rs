@@ -21,6 +21,8 @@ fn main() {
             "get_remotes",
             "preview_remote_removal",
             "edit_remote",
+            "get_remote_branches",
+            "set_remote_upstream",
             "change_local_files",
             "open_local_file",
             "start_repository_probe",

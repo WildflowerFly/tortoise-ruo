@@ -40,6 +40,8 @@ fn main() {
             commands::get_remotes,
             commands::preview_remote_removal,
             commands::edit_remote,
+            commands::get_remote_branches,
+            commands::set_remote_upstream,
             commands::change_local_files,
             commands::open_local_file,
             commands::start_repository_probe,

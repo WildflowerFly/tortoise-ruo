@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ipc } from '@/lib/ipc/client';
+import { RemoteBranches } from './remote-branches';
 import type { RemoteEditAction, RemoteRemovalImpact, RemoteSummary, RepoId } from '@/lib/ipc/dto';
 
 type Form = { kind: 'add' | 'fetchUrl' | 'pushUrl'; name: string };
@@ -7,6 +8,7 @@ const labels: Record<RemoteSummary['connection'], string> = { unknown: '未验�
 
 export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKey: number }) {
   const [items, setItems] = useState<RemoteSummary[]>();
+  const [selectedRemote, setSelectedRemote] = useState<string>();
   const [form, setForm] = useState<Form>();
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,7 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
     catch { setError('无法安全预览删除。请检查自定义 Fetch 映射或远程配置是否已变更。'); }
     finally { setBusy(false); }
   }
+  const selected = items?.find(item => selectedRemote === item.name) ?? items?.find(item => item.default) ?? items?.[0];
   return <section className="card" aria-labelledby="remotes-title">
     <h2 id="remotes-title">远程仓库</h2>
     <div className="file-actions"><button type="button" disabled={busy || !items} onClick={() => startForm({ kind: 'add', name: '' })}>新增远程</button>
@@ -56,6 +59,9 @@ export function RemotesPanel({ repoId, refreshKey }: { repoId: RepoId; refreshKe
         <button type="button" disabled={busy} onClick={() => void preview(remote.name)}>移除远程</button>
       </div>
     </section>)}
+    {selected && <><label>浏览远程分支<select value={selected.name} onChange={event => setSelectedRemote(event.target.value)}>
+      {items?.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+    </select></label><RemoteBranches key={selected.name} repoId={repoId} remote={selected.name} /></>}
     {form && <form onSubmit={event => { event.preventDefault(); void edit(form.name, { kind: form.kind, url }); }}>
       <h3>{form.kind === 'add' ? '新增远程' : `替换 ${form.name} 的 ${form.kind === 'fetchUrl' ? 'Fetch' : 'Push'} URL`}</h3>
       {form.kind === 'add' && <label>远程名称<input required maxLength={100} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} disabled={busy} /></label>}

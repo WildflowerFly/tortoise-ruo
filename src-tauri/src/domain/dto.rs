@@ -389,6 +389,33 @@ pub struct RefTip {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct BranchTracking {
+    pub branch: Option<String>,
+    pub can_set_upstream: bool,
+    pub upstream: Option<String>,
+    pub ahead: Option<u32>,
+    pub behind: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedRemoteBranches {
+    pub branches: Vec<RemoteBranch>,
+    pub tracking: BranchTracking,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SetRemoteUpstream {
+    pub repo_id: RepoId,
+    pub branch: String,
+    pub remote: String,
+    pub reference: String,
+    pub expected_oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteBranch {
     pub remote: String,
     pub source: RefTip,
@@ -602,6 +629,9 @@ pub fn typescript_contract() -> String {
         DiffResult,
         RefTip,
         RemoteBranch,
+        BranchTracking,
+        CachedRemoteBranches,
+        SetRemoteUpstream,
         IntegrationStrategy,
         SyncIntent,
         SyncPlan,

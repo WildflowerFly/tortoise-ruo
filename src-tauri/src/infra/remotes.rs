@@ -13,10 +13,10 @@ use crate::domain::dto::{
     RemoteSummary,
 };
 
-fn invalid(key: &str) -> AppError {
+pub(super) fn invalid(key: &str) -> AppError {
     AppError::new(ErrorCode::PathUnsupported, key, false)
 }
-fn decode(bytes: &[u8]) -> Result<&str, AppError> {
+pub(super) fn decode(bytes: &[u8]) -> Result<&str, AppError> {
     std::str::from_utf8(bytes).map_err(|_| invalid("remote.encoding"))
 }
 
@@ -93,7 +93,7 @@ fn preview(value: &[u8]) -> String {
     "[地址已隐藏]".into()
 }
 
-async fn names(git: &GitRunner, repo: &Repository) -> Result<Vec<String>, AppError> {
+pub(super) async fn names(git: &GitRunner, repo: &Repository) -> Result<Vec<String>, AppError> {
     let raw = git
         .read(&repo.worktree, ["remote"])
         .await?

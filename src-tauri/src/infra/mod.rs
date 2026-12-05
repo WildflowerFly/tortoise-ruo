@@ -8,5 +8,6 @@ pub mod remotes;
 pub mod repository;
 pub mod scheduler;
 pub mod status;
+pub mod tracking;
 #[cfg(feature = "desktop")]
 pub mod watcher;

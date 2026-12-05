@@ -6,8 +6,9 @@ test('remote configuration is local-only and removal requires displaying the imp
       head: { kind: 'unborn', reference: 'refs/heads/main' }, operation: { kind: 'idle', phase: null }, remotes: null };
     let exists = false;
     let preferred = false;
+    let upstream = false;
     const impact = { branches: ['main'], trackingRefs: ['refs/remotes/origin/main'], token: 'preview' };
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { name?: string; action?: { kind?: string; url?: string; impact?: { token?: string } } } }) => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { request?: { name?: string; action?: { kind?: string; url?: string; impact?: { token?: string } }; branch?: string; reference?: string; expectedOid?: string } }) => {
       switch (command) {
         case 'get_settings': return { gitPath: null, initialBranch: 'main' };
         case 'check_git_installation': return { version: '2.43.0', minimumVersion: '2.43.0' };
@@ -19,6 +20,14 @@ test('remote configuration is local-only and removal requires displaying the imp
           return { repository: repo, worktree: section, staged: section };
         }
         case 'get_remotes': return exists ? [{ name: 'origin', fetchUrl: 'https://example.invalid/…', pushUrl: 'ssh://example.invalid/…', default: preferred, connection: 'unknown', lastContactAt: null }] : [];
+        case 'get_remote_branches': return {
+          branches: [{ remote: 'origin', source: { reference: 'refs/heads/topic', oid: 'abc' }, tracking: { reference: 'refs/remotes/origin/topic', oid: 'abc' }, online: false, observedAt: '1760000000000' }],
+          tracking: { branch: 'main', canSetUpstream: true, upstream: upstream ? 'refs/remotes/origin/topic' : null, ahead: upstream ? 1 : null, behind: upstream ? 2 : null },
+        };
+        case 'set_remote_upstream': {
+          if (args?.request?.branch !== 'main' || args.request.reference !== 'refs/heads/topic' || args.request.expectedOid !== 'abc') throw new Error('Unexpected upstream');
+          upstream = true; return;
+        }
         case 'preview_remote_removal': return impact;
         case 'edit_remote': {
           const action = args?.request?.action;
@@ -49,6 +58,13 @@ test('remote configuration is local-only and removal requires displaying the imp
   await expect(page.getByText('ssh://example.invalid/…')).toBeVisible();
   await page.getByRole('button', { name: '设为默认' }).click();
   await expect(page.getByRole('heading', { name: 'origin（默认）' })).toBeVisible();
+  const branches = page.getByRole('region', { name: '远程跟踪分支 origin' });
+  await expect(branches.getByText('未知 / 未知')).toBeVisible();
+  await branches.getByLabel('筛选远程分支').fill('missing');
+  await expect(branches.getByText('没有匹配的本地跟踪分支。')).toBeVisible();
+  await branches.getByLabel('筛选远程分支').clear();
+  await branches.getByRole('button', { name: '将当前分支的上游设为 refs/heads/topic' }).click();
+  await expect(branches.getByText('1 / 2')).toBeVisible();
   await page.getByRole('button', { name: '移除远程' }).click();
   await expect(dialog.getByText('refs/remotes/origin/main')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();

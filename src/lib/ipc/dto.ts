@@ -70,6 +70,12 @@ export type RefTip = { reference: string, oid: string | null, };
 
 export type RemoteBranch = { remote: string, source: RefTip, tracking: RefTip | null, online: boolean, observedAt: string, };
 
+export type BranchTracking = { branch: string | null, canSetUpstream: boolean, upstream: string | null, ahead: number | null, behind: number | null, };
+
+export type CachedRemoteBranches = { branches: Array<RemoteBranch>, tracking: BranchTracking, };
+
+export type SetRemoteUpstream = { repoId: RepoId, branch: string, remote: string, reference: string, expectedOid: string, };
+
 export type IntegrationStrategy = "merge" | "rebase" | "fastForwardOnly" | "noFastForward";
 
 export type SyncIntent = { "kind": "fetch" } | { "kind": "pull", strategy: IntegrationStrategy, } | { "kind": "push", expectedRemoteOid: string | null, force: boolean, };
