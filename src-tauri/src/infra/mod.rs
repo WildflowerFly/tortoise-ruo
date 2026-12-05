@@ -1,4 +1,5 @@
 pub mod commit;
+pub mod compare;
 pub mod diff;
 pub mod file_actions;
 pub mod git;

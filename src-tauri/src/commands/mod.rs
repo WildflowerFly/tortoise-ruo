@@ -227,6 +227,34 @@ pub async fn get_local_status(
 }
 
 #[tauri::command]
+pub async fn get_comparison_refs(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+) -> Result<Vec<String>, AppError> {
+    let repo = state.repos.get(&repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(crate::infra::compare::branch_refs(&git, &repo))
+        .await
+}
+
+#[tauri::command]
+pub async fn compare_branches(
+    state: State<'_, DesktopState>,
+    request: crate::domain::dto::BranchComparisonRequest,
+) -> Result<crate::domain::dto::BranchComparison, AppError> {
+    let repo = state.repos.get(&request.repo_id)?;
+    let git = configured_git(&state.preferences).await?;
+    state
+        .operations
+        .with_read(crate::infra::compare::compare_branches(
+            &git, &repo, &request,
+        ))
+        .await
+}
+
+#[tauri::command]
 pub async fn get_diff(
     state: State<'_, DesktopState>,
     request: DiffRequest,

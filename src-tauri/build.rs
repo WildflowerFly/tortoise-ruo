@@ -15,6 +15,8 @@ fn main() {
             "get_repository_status",
             "get_local_status",
             "get_diff",
+            "compare_branches",
+            "get_comparison_refs",
             "change_local_hunks",
             "commit_changes",
             "amend_commit",

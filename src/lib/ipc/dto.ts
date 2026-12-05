@@ -50,6 +50,10 @@ export type FileCategory = "text" | "binary" | "submodule" | "symlink" | "tooLar
 
 export type ComparisonMode = "mergeBase" | "snapshots";
 
+export type BranchComparisonRequest = { repoId: RepoId, base: string, compare: string, mode: ComparisonMode, };
+
+export type BranchComparison = { snapshotId: string, baseOid: string, compareOid: string, leftOid: string, mode: ComparisonMode, mergeBases: Array<string>, baseOnly: number, compareOnly: number, baseCommits: Array<string>, compareCommits: Array<string>, changes: StatusSection, };
+
 export type DiffSource = { "kind": "worktree" } | { "kind": "staged" } | { "kind": "commits", base: string, compare: string, } | { "kind": "branches", base: string, compare: string, mode: ComparisonMode, } | { "kind": "preview", planId: string, };
 
 export type DiffRequest = { repoId: RepoId, fileId: string, source: DiffSource, snapshotId: string, };

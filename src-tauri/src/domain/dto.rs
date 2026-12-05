@@ -297,6 +297,31 @@ pub enum ComparisonMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchComparisonRequest {
+    pub repo_id: RepoId,
+    pub base: String,
+    pub compare: String,
+    pub mode: ComparisonMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchComparison {
+    pub snapshot_id: String,
+    pub base_oid: String,
+    pub compare_oid: String,
+    pub left_oid: String,
+    pub mode: ComparisonMode,
+    pub merge_bases: Vec<String>,
+    pub base_only: u32,
+    pub compare_only: u32,
+    pub base_commits: Vec<String>,
+    pub compare_commits: Vec<String>,
+    pub changes: StatusSection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DiffSource {
     Worktree,
@@ -619,6 +644,8 @@ pub fn typescript_contract() -> String {
         FileEntry,
         FileCategory,
         ComparisonMode,
+        BranchComparisonRequest,
+        BranchComparison,
         DiffSource,
         DiffRequest,
         CommitChanges,

@@ -40,6 +40,36 @@ pub async fn local_diff(
     repo: &Repository,
     request: DiffRequest,
 ) -> Result<DiffResult, AppError> {
+    if let DiffSource::Commits { base, compare } = &request.source {
+        if request.repo_id != repo.id {
+            return Err(unsupported());
+        }
+        let snapshot = super::compare::comparison_id(repo, base, compare);
+        if request.snapshot_id != snapshot {
+            return Err(expired());
+        }
+        let super::compare::StatusSectionBuilder(section, paths) =
+            super::compare::StatusSectionBuilder::build(git, repo, base, compare).await?;
+        let (entry, path) = section
+            .files
+            .into_iter()
+            .zip(paths)
+            .find(|(entry, _)| entry.file_id == request.file_id)
+            .ok_or_else(expired)?;
+        let left = read_blob_at(git, &repo.worktree, &path, Location::Head(Some(base))).await?;
+        let right = read_blob_at(git, &repo.worktree, &path, Location::Head(Some(compare))).await?;
+        let mut result = render_diff(
+            request,
+            &entry,
+            &path,
+            (left, right),
+            ("左侧快照", "右侧快照"),
+            false,
+        );
+        result.additions = entry.additions;
+        result.deletions = entry.deletions;
+        return Ok(result);
+    }
     Ok(load_local_diff(git, registry, repo, request).await?.result)
 }
 
@@ -119,6 +149,32 @@ pub(super) async fn load_local_diff(
         return Err(expired());
     }
     request.snapshot_id = snapshot;
+    Ok(LocalDiffData {
+        path: path.to_vec(),
+        result: render_diff(
+            request,
+            &entry,
+            path,
+            (left, right),
+            (lhs, rhs),
+            previous.is_none()
+                && (if staged {
+                    &entry.index_status
+                } else {
+                    &entry.worktree_status
+                }) == "M",
+        ),
+    })
+}
+
+fn render_diff(
+    request: DiffRequest,
+    entry: &crate::domain::dto::FileEntry,
+    path: &[u8],
+    (left, right): (Side, Side),
+    (lhs, rhs): (&str, &str),
+    can_edit: bool,
+) -> DiffResult {
     let category = if entry.index_status == "U" || entry.worktree_status == "U" {
         FileCategory::Unsupported
     } else if matches!(entry.category, FileCategory::Submodule) {
@@ -184,14 +240,7 @@ pub(super) async fn load_local_diff(
         FileCategory::Unsupported => "冲突或不支持的文件类型不加载普通 Diff。".into(),
     };
     let text = matches!(category, FileCategory::Text);
-    let groups = if text
-        && previous.is_none()
-        && (if staged {
-            &entry.index_status
-        } else {
-            &entry.worktree_status
-        }) == "M"
-    {
+    let groups = if text && can_edit {
         match (left.bytes.as_deref(), right.bytes.as_deref()) {
             (Some(old), Some(new)) => group_diff_ops(
                 capture_diff_slices_deadline(
@@ -264,24 +313,21 @@ pub(super) async fn load_local_diff(
             }
             .to_owned()
         });
-    Ok(LocalDiffData {
-        path: path.to_vec(),
-        result: DiffResult {
-            request,
-            old: endpoint(lhs, left),
-            new: endpoint(rhs, right),
-            category,
-            summary: Some(summary),
-            language,
-            hunks,
-            additions: text
-                .then_some(additions)
-                .filter(|_| additions + deletions > 0),
-            deletions: text
-                .then_some(deletions)
-                .filter(|_| additions + deletions > 0),
-        },
-    })
+    DiffResult {
+        request,
+        old: endpoint(lhs, left),
+        new: endpoint(rhs, right),
+        category,
+        summary: Some(summary),
+        language,
+        hunks,
+        additions: text
+            .then_some(additions)
+            .filter(|_| additions + deletions > 0),
+        deletions: text
+            .then_some(deletions)
+            .filter(|_| additions + deletions > 0),
+    }
 }
 
 pub(super) fn lines(content: &[u8]) -> Vec<&[u8]> {

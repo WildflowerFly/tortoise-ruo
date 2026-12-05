@@ -7,7 +7,8 @@ import { LocalStatusPanel, useLocalStatus } from './local-status';
 import { DiffPanel } from './diff-panel';
 import { CommitPanel, type CommitDraft } from './commit-panel';
 import { RemotesPanel } from './remotes-panel';
-import type { FileEntry, RepoId } from '@/lib/ipc/dto';
+import { ComparePanel, ComparisonDiff } from './compare-panel';
+import type { DiffRequest, FileEntry, RepoId } from '@/lib/ipc/dto';
 
 const pages = [
   ['仓库', FolderGit2], ['文件变更', List], ['历史', History], ['分支', GitBranch],
@@ -53,6 +54,7 @@ export function App() {
   const [detail, setDetail] = useState(false);
   const [remoteRefresh, setRemoteRefresh] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, CommitDraft>>({});
+  const [comparisonDiff, setComparisonDiff] = useState<DiffRequest>();
   const [fileSelection, setFileSelection] = useState<{ repoId: RepoId; fileId: string }>();
   const [sizes, setSizes] = useState<Sizes>(() => widths('仓库'));
   const [width, setWidth] = useState(window.innerWidth);
@@ -108,7 +110,7 @@ export function App() {
   useLayoutEffect(() => { if (detail) detailTitle.current?.focus(); }, [detail]);
 
   function select(next: Page) {
-    setPage(next); setSizes(widths(next)); setDetail(false); setFileSelection(undefined);
+    setPage(next); setSizes(widths(next)); setDetail(false); setFileSelection(undefined); setComparisonDiff(undefined);
   }
   function showOpen(trigger: HTMLElement | null, create = false, path = '') {
     if (!dialog.current || dialog.current.open || repos.pending) return;
@@ -204,7 +206,9 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : page === '远程' && repos.repo ? <RemotesPanel key={repos.repo.repoId} repoId={repos.repo.repoId} refreshKey={remoteRefresh} /> : page === '文件变更' && repos.repo ? <><LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} select={showFile} />
+          </form>}</> : page === '比较与合并' && repos.repo ? <ComparePanel key={repos.repo.repoId} repoId={repos.repo.repoId} clear={() => setComparisonDiff(undefined)} choose={(request, trigger) => {
+            setComparisonDiff(request); detailButton.current = trigger; setDetail(true);
+          }} /> : page === '远程' && repos.repo ? <RemotesPanel key={repos.repo.repoId} repoId={repos.repo.repoId} refreshKey={remoteRefresh} /> : page === '文件变更' && repos.repo ? <><LocalStatusPanel key={repos.repo.repoId} snapshot={localStatus.snapshot} error={localStatus.error} refresh={localStatus.refresh} select={showFile} />
             <CommitPanel key={repos.repo.repoId} status={localStatus.snapshot} stale={localStatus.error} draft={drafts[repos.repo.repoId] ?? { summary: '', body: '' }} save={(draft, onlyIf) => {
               const id = repos.repo?.repoId;
               if (id) setDrafts(current => onlyIf && current[id] !== onlyIf ? current : { ...current, [id]: draft });
@@ -226,7 +230,7 @@ export function App() {
         <section className="detail-panel" aria-labelledby="detail-title" hidden={!split && !detail}>
           {!split && <Button variant="outline" onClick={() => { setDetail(false); requestAnimationFrame(() => (detailButton.current?.isConnected ? detailButton.current : compactTrigger.current)?.focus()); }}><ArrowLeft size={16} aria-hidden />返回列表</Button>}
           <h2 ref={detailTitle} id="detail-title" tabIndex={-1}>{page}详情</h2>
-          {page === '文件变更' && repos.repo ? <DiffPanel key={`${repos.repo.repoId}:${selectedFile?.fileId ?? ''}`} file={selectedFile ?? null} repoId={repos.repo.repoId} revision={localStatus.snapshot?.repository.generation ?? 0} refresh={localStatus.refresh} /> : <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
+          {page === '比较与合并' && repos.repo ? (comparisonDiff?.repoId === repos.repo.repoId ? <ComparisonDiff key={`${comparisonDiff.snapshotId}:${comparisonDiff.fileId}`} request={comparisonDiff} /> : <p className="muted">选择一个变更文件查看只读 Diff。</p>) : page === '文件变更' && repos.repo ? <DiffPanel key={`${repos.repo.repoId}:${selectedFile?.fileId ?? ''}`} file={selectedFile ?? null} repoId={repos.repo.repoId} revision={localStatus.snapshot?.repository.generation ?? 0} refresh={localStatus.refresh} /> : <div className="card"><h2>工程基础预览</h2><p className="muted">本地编辑器检测不访问仓库，也不会修改文件。</p>
             <Button disabled={opening} variant="outline" onClick={() => void probeEditor()}>加载编辑器</Button>
           </div>}
         </section>

@@ -34,6 +34,8 @@ fn main() {
             commands::get_repository_status,
             commands::get_local_status,
             commands::get_diff,
+            commands::compare_branches,
+            commands::get_comparison_refs,
             commands::change_local_hunks,
             commands::commit_changes,
             commands::amend_commit,
