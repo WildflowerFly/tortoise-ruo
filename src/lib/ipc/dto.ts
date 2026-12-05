@@ -4,7 +4,7 @@ export type RepoId = string;
 
 export type TaskId = string;
 
-export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "directoryNotEmpty" | "branchNameInvalid" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "commitIdentityMissing" | "commitMessageInvalid" | "nothingStaged" | "commitUnconfirmed" | "unknownResult" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
+export type ErrorCode = "gitMissing" | "gitPathInvalid" | "gitVersionUnsupported" | "gitVersionUnrecognized" | "gitFailed" | "repositoryInvalid" | "trustRequired" | "directoryNotEmpty" | "branchNameInvalid" | "branchInUse" | "branchUnmerged" | "repositoryClosed" | "pathUnsupported" | "outputLimit" | "timeout" | "worktreeDirty" | "snapshotExpired" | "conflict" | "authentication" | "network" | "nonFastForward" | "hookFailed" | "commitIdentityMissing" | "commitMessageInvalid" | "nothingStaged" | "commitUnconfirmed" | "unknownResult" | "gitLocked" | "taskNotFound" | "cancellationUnsafe" | "cancelled" | "busy" | "internal";
 
 export type AppError = { code: ErrorCode, messageKey: string, details: string | null, retryable: boolean, repoId: RepoId | null, taskId: TaskId | null, };
 
@@ -73,6 +73,12 @@ export type HistoryDetail = { commit: HistoryRow, authorEmail: string, committer
 export type CommitComparison = { snapshotId: string, changes: StatusSection, };
 
 export type HistoryWrite = { repoId: RepoId, expectedHead: HeadState, generation: number, oid: string, confirmed: boolean, };
+
+export type LocalBranch = { name: string, oid: string, current: boolean, checkedOut: boolean, upstream: string | null, };
+
+export type BranchEdit = { "kind": "create", start: string, } | { "kind": "switch", oid: string, } | { "kind": "delete", oid: string, };
+
+export type BranchWrite = { repoId: RepoId, expectedHead: HeadState, generation: number, name: string, edit: BranchEdit, };
 
 export type HunkChange = { request: DiffRequest, hunkIds: Array<string>, };
 

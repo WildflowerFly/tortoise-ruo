@@ -20,6 +20,8 @@ pub enum ErrorCode {
     TrustRequired,
     DirectoryNotEmpty,
     BranchNameInvalid,
+    BranchInUse,
+    BranchUnmerged,
     RepositoryClosed,
     PathUnsupported,
     OutputLimit,
@@ -405,6 +407,34 @@ pub struct CommitComparison {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct LocalBranch {
+    pub name: String,
+    pub oid: String,
+    pub current: bool,
+    pub checked_out: bool,
+    pub upstream: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum BranchEdit {
+    Create { start: String },
+    Switch { oid: String },
+    Delete { oid: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchWrite {
+    pub repo_id: RepoId,
+    pub expected_head: HeadState,
+    pub generation: u32,
+    pub name: String,
+    pub edit: BranchEdit,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct HistoryWrite {
     pub repo_id: RepoId,
     pub expected_head: HeadState,
@@ -720,6 +750,9 @@ pub fn typescript_contract() -> String {
         HistoryDetail,
         CommitComparison,
         HistoryWrite,
+        LocalBranch,
+        BranchEdit,
+        BranchWrite,
         HunkChange,
         DiffEndpoint,
         DiffHunk,

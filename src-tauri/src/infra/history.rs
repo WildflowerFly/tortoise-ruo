@@ -22,11 +22,15 @@ fn invalid() -> AppError {
 fn stale() -> AppError {
     AppError::new(ErrorCode::SnapshotExpired, "history.snapshotExpired", true)
 }
-fn is_oid(oid: &str) -> bool {
+pub(super) fn is_oid(oid: &str) -> bool {
     matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-async fn commit_oid(git: &GitRunner, repo: &Repository, value: &str) -> Result<String, AppError> {
+pub(super) async fn commit_oid(
+    git: &GitRunner,
+    repo: &Repository,
+    value: &str,
+) -> Result<String, AppError> {
     if !is_oid(value) {
         return Err(invalid());
     }

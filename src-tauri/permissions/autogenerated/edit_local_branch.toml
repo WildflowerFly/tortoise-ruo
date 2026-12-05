@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-local-branch"
+description = "Enables the edit_local_branch command without any pre-configured scope."
+commands.allow = ["edit_local_branch"]
+
+[[permission]]
+identifier = "deny-edit-local-branch"
+description = "Denies the edit_local_branch command without any pre-configured scope."
+commands.deny = ["edit_local_branch"]

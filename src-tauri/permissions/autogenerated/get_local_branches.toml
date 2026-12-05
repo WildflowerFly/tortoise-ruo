@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-local-branches"
+description = "Enables the get_local_branches command without any pre-configured scope."
+commands.allow = ["get_local_branches"]
+
+[[permission]]
+identifier = "deny-get-local-branches"
+description = "Denies the get_local_branches command without any pre-configured scope."
+commands.deny = ["get_local_branches"]

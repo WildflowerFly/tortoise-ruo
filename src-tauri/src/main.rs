@@ -37,6 +37,8 @@ fn main() {
             commands::get_commit_history,
             commands::get_commit_detail,
             commands::compare_commits,
+            commands::get_local_branches,
+            commands::edit_local_branch,
             commands::checkout_commit,
             commands::revert_commit,
             commands::compare_branches,

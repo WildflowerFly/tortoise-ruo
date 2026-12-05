@@ -18,6 +18,8 @@ fn main() {
             "get_commit_history",
             "get_commit_detail",
             "compare_commits",
+            "get_local_branches",
+            "edit_local_branch",
             "checkout_commit",
             "revert_commit",
             "compare_branches",

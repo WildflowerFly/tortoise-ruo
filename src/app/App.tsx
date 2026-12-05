@@ -9,6 +9,7 @@ import { CommitPanel, type CommitDraft } from './commit-panel';
 import { RemotesPanel } from './remotes-panel';
 import { ComparePanel, ComparisonDiff } from './compare-panel';
 import { HistoryPanel } from './history-panel';
+import { BranchesPanel } from './branches-panel';
 import type { DiffRequest, FileEntry, RepoId } from '@/lib/ipc/dto';
 
 const pages = [
@@ -207,7 +208,7 @@ export function App() {
             <label>初始化默认分支<input name="initialBranch" required defaultValue={repos.settings.initialBranch} /></label>
             <p className="muted">只应用于新仓库。</p><Button type="submit" disabled={repos.pending}>保存 Git 设置</Button>
             {repos.problem && <p className="negative" role="alert">{repos.problem}</p>}
-          </form>}</> : page === '历史' && repos.repo ? <HistoryPanel key={repos.repo.repoId} repo={localStatus.snapshot?.repository ?? repos.repo} stale={!localStatus.snapshot || Boolean(localStatus.error)} refresh={localStatus.refresh} clear={() => setComparisonDiff(undefined)} choose={(request, trigger) => {
+          </form>}</> : page === '分支' && repos.repo ? <BranchesPanel key={repos.repo.repoId} repo={localStatus.snapshot?.repository ?? repos.repo} stale={!localStatus.snapshot || Boolean(localStatus.error)} refresh={localStatus.refresh} /> : page === '历史' && repos.repo ? <HistoryPanel key={repos.repo.repoId} repo={localStatus.snapshot?.repository ?? repos.repo} stale={!localStatus.snapshot || Boolean(localStatus.error)} refresh={localStatus.refresh} clear={() => setComparisonDiff(undefined)} choose={(request, trigger) => {
             setComparisonDiff(request); detailButton.current = trigger instanceof HTMLButtonElement ? trigger : null; setDetail(true);
           }} /> : page === '比较与合并' && repos.repo ? <ComparePanel key={repos.repo.repoId} repoId={repos.repo.repoId} clear={() => setComparisonDiff(undefined)} choose={(request, trigger) => {
             setComparisonDiff(request); detailButton.current = trigger; setDetail(true);

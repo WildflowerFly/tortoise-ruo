@@ -276,8 +276,11 @@ pub async fn preview_branch_merge(
 }
 
 use crate::{
-    domain::dto::{CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite},
-    infra::history,
+    domain::dto::{
+        BranchWrite, CommitComparison, HistoryCursor, HistoryDetail, HistoryPage, HistoryWrite,
+        LocalBranch,
+    },
+    infra::{branches, history},
 };
 
 #[tauri::command]
@@ -329,7 +332,12 @@ pub async fn checkout_commit(
     state: State<'_, DesktopState>,
     request: HistoryWrite,
 ) -> Result<(), AppError> {
-    history_write(app, state.inner().clone(), request, false).await
+    reference_write(
+        app,
+        state.inner().clone(),
+        ReferenceWrite::History(request, false),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -338,16 +346,52 @@ pub async fn revert_commit(
     state: State<'_, DesktopState>,
     request: HistoryWrite,
 ) -> Result<(), AppError> {
-    history_write(app, state.inner().clone(), request, true).await
+    reference_write(
+        app,
+        state.inner().clone(),
+        ReferenceWrite::History(request, true),
+    )
+    .await
 }
 
-async fn history_write(
+#[tauri::command]
+pub async fn get_local_branches(
+    state: State<'_, DesktopState>,
+    repo_id: RepoId,
+) -> Result<Vec<LocalBranch>, AppError> {
+    state
+        .operations
+        .with_read(async {
+            let repo = state.repos.get(&repo_id)?;
+            let git = configured_git(&state.preferences).await?;
+            branches::list(&git, &repo).await
+        })
+        .await
+}
+
+#[tauri::command]
+pub async fn edit_local_branch(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    request: BranchWrite,
+) -> Result<(), AppError> {
+    reference_write(app, state.inner().clone(), ReferenceWrite::Branch(request)).await
+}
+
+enum ReferenceWrite {
+    History(HistoryWrite, bool),
+    Branch(BranchWrite),
+}
+
+async fn reference_write(
     app: AppHandle,
     state: DesktopState,
-    request: HistoryWrite,
-    revert: bool,
+    request: ReferenceWrite,
 ) -> Result<(), AppError> {
-    let repo = state.repos.get(&request.repo_id)?;
+    let repo = state.repos.get(match &request {
+        ReferenceWrite::History(request, _) => &request.repo_id,
+        ReferenceWrite::Branch(request) => &request.repo_id,
+    })?;
     let key = state.operations.enqueue(&repo)?;
     tauri::async_runtime::spawn(async move {
         state
@@ -355,7 +399,15 @@ async fn history_write(
             .run_write(&key, &repo, WriteScope::SharedRefs, || async {
                 let result = async {
                     let git = configured_git(&state.preferences).await?;
-                    history::mutate_history(&git, &state.repos, &repo, &request, revert).await
+                    match request {
+                        ReferenceWrite::History(request, revert) => {
+                            history::mutate_history(&git, &state.repos, &repo, &request, revert)
+                                .await
+                        }
+                        ReferenceWrite::Branch(request) => {
+                            branches::edit(&git, &state.repos, &repo, &request).await
+                        }
+                    }
                 }
                 .await;
                 if let Ok(event) = state.repos.invalidate(
@@ -382,12 +434,12 @@ async fn history_write(
             Ok(())
         } else {
             Err(result.error.unwrap_or_else(|| {
-                AppError::new(ErrorCode::UnknownResult, "history.unknownResult", false)
+                AppError::new(ErrorCode::UnknownResult, "refs.unknownResult", false)
             }))
         }
     })
     .await
-    .map_err(|_| AppError::new(ErrorCode::UnknownResult, "history.unknownResult", false))?
+    .map_err(|_| AppError::new(ErrorCode::UnknownResult, "refs.unknownResult", false))?
 }
 
 #[tauri::command]
